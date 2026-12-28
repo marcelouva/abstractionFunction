@@ -98,12 +98,14 @@ python -m json.tool llm.abstraction.json > /dev/null && echo "JSON válido"
 PYTHONPATH=src/python python -m abstraction $MODELO -f - | diff - llm.abstraction.json && echo "igual al módulo"
 
 Las diferencias con el módulo deben estar solo en los "getter", donde el código Java no sigue la
-convención get<Nombre>. Cualquier otra diferencia es un error del LLM. Además, hay que comprobar que
+convención get<Nombre>, y en los "implemented_by", donde el archivo Java no se llama como la clase o enumeración. Cualquier otra diferencia es un error del LLM. Además, hay que comprobar que
 cada getter exista en el código Java.
 
 
 4. Conclusiones sobre el prompt (22/12/2026)
 --------------------------------------------
+Estas pruebas son anteriores a los cambios del 24/12/2026 (sin format ni model, con implemented_by).
+
 Cómo reparte el trabajo:
 
 - El modelo decide todo menos los getters: clases, atributos, roles, multiplicidades, herencia y orden,
@@ -136,3 +138,46 @@ Pendiente de decidir:
   get<Nombre>: habría que cambiar esa regla y el ejemplo del prompt.
 - Integrarlo como opción de python -m abstraction: recibir la carpeta Java, armar el prompt, llamar al
   LLM y validar el resultado. No está implementado.
+
+
+5. Qué comprueba test_every_graph_is_mapped_to_its_object_model (27/12/2026)
+----------------------------------------------------------------------------
+Está en test/python/deserializer/test_ser_to_besser_model.py. Comprueba que cada instancia leída de un .ser
+aparezca, sin cambios, en el proyecto de BESSER generado. Corre una vez por cada .ser: Adam, Eve, Man,
+Woman y Person.
+
+Qué recibe (lo preparan los fixtures de pytest):
+
+  graphs    lista de ObjectGraph leídos del .ser, uno por cada objeto raíz
+  project   el proyecto de BESSER: se genera <nombre>_project.py con esos grafos y se ejecuta
+
+Paso a paso:
+
+1. _, *object_models = project.models
+   El primer modelo del proyecto es el de clases y no se usa acá (_). Los demás son los modelos de
+   objetos, uno por instancia, y quedan en la lista object_models.
+
+2. assert len(object_models) == len(graphs)
+   Hay tantos modelos como grafos. Hace falta porque zip se detiene en la lista más corta: sin este
+   control, un modelo faltante al final no se notaría.
+
+3. for graph, model in zip(graphs, object_models)
+   Recorre las dos listas de a pares: el grafo 1 con el modelo 1, el 2 con el 2, etc.
+
+4. assert model_objects(model) == graph_objects(graph)
+   Los dos lados tienen los mismos objetos: nombre, clase y valores de los atributos.
+
+5. assert graph_links(graph) == model_links(model, {"parents", "spouse"})
+   Los dos lados tienen los mismos enlaces: no falta, no sobra y no está invertido ninguno.
+
+El texto después de la coma es el mensaje si falla: dice en qué instancia está la diferencia.
+
+Por qué funciona la comparación: ObjectGraph y ObjectModel son estructuras distintas. Las funciones
+auxiliares llevan las dos a la misma forma. Ejemplo, un Adam cuya progenitora es Eve:
+
+  objetos   {"Adam_1": ("Adam", {"id": 0}), "Eve_1": ("Eve", {"id": 1})}
+  enlaces   {("Adam_1", "parents", "Eve_1")}
+
+Por qué se indican los roles "parents" y "spouse": son los que guarda el código Java. En BESSER, un enlace
+se recorre en los dos sentidos, así que el modelo también tiene ("Eve_1", "children", "Adam_1"). Ese
+sentido no está en el ObjectGraph y se descarta antes de comparar.
