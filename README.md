@@ -238,18 +238,8 @@ BESSER, no pudo evaluar el invariante; no significa que se viole.
 | `--conformance` | escribir el informe de invariantes, `<salida>_conformance.txt`; `<salida>` es el nombre de `-o` sin extensión |
 | `--conformance-groups N` | grupos de objetos que se muestran por invariante violado (10; `0` = todos) |
 
-### Depurar en VS Code
 
-`.vscode/launch.json` (local, no se versiona) tiene una configuración por salida, con `Adam.ser` y 3 instancias:
-
-- `Deserializer 1: texto (.txt)`
-- `Deserializer 2: proyecto de BESSER (.py)`
-- `Deserializer 3: invariantes OCL (informe)`
-
-Se eligen en *Run and Debug* y se inician con F5. Se detienen en la primera línea; F10 avanza una línea y F11
-entra en la función. Escriben en `.vscode/debug_output/`, carpeta que debe existir.
-
-## 5. Problemas frecuentes
+## 4. Problemas frecuentes
 
 | Mensaje o síntoma | Solución |
 |---|---|
@@ -261,7 +251,7 @@ entra en la función. Escriben en `.vscode/debug_output/`, carpeta que debe exis
 | `FileNotFoundError` al usar `-o` | crear antes la carpeta de salida |
 | `valores no se pueden representar en B-UML` | se omiten del proyecto, p. ej. una fecha de año menor que 1 |
 
-## 6. Tests
+## 5. Tests
 
 Todos:
 
@@ -281,17 +271,22 @@ python -m pytest test/python/abstraction/test_genealogyId.py -v
 - **`abstraction`:** comparan el JSON generado para varios modelos con el esperado. Si falta BESSER, se omiten.
 - **`deserializer`:** corren una vez por cada `.ser` de `genealogyId`. Comprueban que se lean todas sus instancias y
   que el proyecto generado tenga el modelo de clases y, por cada instancia, los mismos objetos, valores y enlaces.
-  Si falta BESSER o el JDK, fallan.
+  Si falta BESSER o el JDK, fallan. Para revisar a la vista esas comparaciones, con el contenido leído del `.ser` y
+  el del modelo de BESSER lado a lado, usar `-s`; `-k` elige el `.ser`:
+
+  ```bash
+  python -m pytest test/python/deserializer -s -k "mapped and Adam"
+  ```
+
 - **`prompts`:** comprueban que el prompt completo contenga el modelo y todos los `.java`.
 
-## 7. Estructura del proyecto
+## 6. Estructura del proyecto
 
 ```
 src/python/        código de los dos módulos
 test/python/       tests, con una carpeta por módulo y otra para prompts/
 examples/          casos de ejemplo
 prompts/           prompt para generar la función de abstracción con un LLM y script que lo completa
-docs/              funcionamiento interno (informe.txt) y registro de cambios (interactions.md)
 ```
 
 ### Código y tests
