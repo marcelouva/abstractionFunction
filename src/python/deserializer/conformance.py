@@ -69,7 +69,7 @@ class ConformanceResult:
 # ========================================================================================= cálculo
 class ConformanceChecker:
     """Evalúa los invariantes y, cuando uno se viola, repite la evaluación objeto por objeto para saber
-    QUÉ objetos lo violan; los escribe con la notación del .txt (TextFormatter)."""
+    QUÉ objetos lo violan; los escribe en una línea cada uno (TextFormatter)."""
 
     def __init__(self, bocl: Bocl, domain, abstraction: Abstraction):
         """Toma del modelo las restricciones que son invariantes ('inv'), ordenadas por nombre, y prepara un

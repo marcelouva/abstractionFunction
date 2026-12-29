@@ -1,33 +1,28 @@
-"""Salida de texto: Clase_n(atributo=valor, ..., rol=Objeto | rol=[Objetos])."""
-import datetime
-import json
+"""Salida de texto: cada instancia, dibujada como un árbol (ver object_tree)."""
 from collections import Counter
 from typing import List
 
 from .abstraction import Abstraction
-from .graph import ObjectGraph, ObjectInstance, OpaqueValue, ReadError
+from .graph import ObjectGraph, ObjectInstance, ReadError
+from .object_tree import ALREADY_SHOWN, CYCLE, format_value, tree_lines
 from .writer import ObjectGraphWriter
 
 
 class TextFormatter:
-    """Notación de texto de los objetos. La usan TextWriter y el informe de --conformance."""
+    """Notación de los objetos en una línea. La usa el informe de --conformance."""
 
     def __init__(self, abstraction: Abstraction):
         """abstraction: de ella toma la multiplicidad de cada rol, que decide cómo se escribe."""
         self.abstraction = abstraction
 
-    def format_graph(self, graph: ObjectGraph) -> List[str]:
-        """Una línea por cada objeto de la instancia, en el orden de recorrido. Es el bloque que escribe TextWriter."""
-        return [self.format_object(obj) for obj in graph.objects.values()]
-
     def format_object(self, obj: ObjectInstance) -> str:
         """Un objeto en una línea: Clase_n(atributo=valor, ..., rol=Objeto | rol=[Objetos]).
 
-        La usan format_graph para el .txt y el informe de --conformance para mostrar los objetos que violan un
-        invariante. Un objeto que no está en la función de abstracción se escribe Clase_n(?)."""
+        El informe de --conformance la usa para mostrar los objetos que violan un invariante. Un objeto que no está en
+        la función de abstracción se escribe Clase_n(?)."""
         if not obj.known:
             return f"{obj.oid}(?)"
-        parts = [f"{name}={self.format_value(v)}" for name, v in obj.attributes.items()]
+        parts = [f"{name}={format_value(v)}" for name, v in obj.attributes.items()]
         spec = self.abstraction.classes[obj.spec_class]
         for role, targets in obj.links.items():
             end = spec.association(role)
@@ -41,27 +36,9 @@ class TextFormatter:
                              + (f" +{len(targets) - 1}" if len(targets) > 1 else ""))
         return f"{obj.oid}({', '.join(parts)})"
 
-    @staticmethod
-    def format_value(v) -> str:
-        """El valor de un atributo en la notación del .txt: null, true/false, textos entre comillas, fechas ISO,
-        !error(...) si el getter falló y <clase: texto> si el tipo no es del modelo."""
-        if v is None:
-            return "null"
-        if isinstance(v, bool):
-            return "true" if v else "false"
-        if isinstance(v, str):
-            return json.dumps(v, ensure_ascii=False)
-        if isinstance(v, (datetime.date, datetime.time)):
-            return v.isoformat()
-        if isinstance(v, ReadError):
-            return f"!error({v.message})"
-        if isinstance(v, OpaqueValue):
-            return f"<{v.java_class}: {v.text}>"
-        return str(v)                                   # int, float, EnumValue
-
 
 class TextWriter(ObjectGraphWriter):
-    """Escribe cada instancia como un bloque de líneas, una por objeto, y al final un resumen."""
+    """Escribe cada instancia como un árbol y al final un resumen."""
 
     def __init__(self, path: str):
         """path: el .txt a escribir. El archivo se crea recién en open()."""
@@ -73,16 +50,18 @@ class TextWriter(ObjectGraphWriter):
 
     def open(self, abstraction: Abstraction, source: str = ""):
         """Crea el .txt y escribe el encabezado, que explica la notación."""
-        self.formatter = TextFormatter(abstraction)
         self.file = open(self.path, "w", encoding="utf-8")
         self.file.write(
             f"# Objetos de {source}\n"
-            "# Notación: Clase_n(atributo=valor, ..., rol=Objeto | rol=[Objetos])\n"
-            "#   Clase_n numera los objetos dentro de cada instancia; null = sin valor; [] = sin enlaces.\n"
+            "# Cada instancia es un árbol que empieza en su objeto raíz. Notación: rol: Clase_n (atributo=valor, ...)\n"
+            "#   Clase_n numera los objetos dentro de cada instancia; null = sin valor.\n"
+            "#   Los roles sin enlaces no se dibujan.\n"
+            f"#   {CYCLE} = el objeto está más arriba en la misma rama; la rama se corta ahí.\n"
+            f"#   {ALREADY_SHOWN} = el objeto está dibujado en otra rama; la rama se corta ahí.\n"
             "#   ? = la clase no está en la función de abstracción; !error = el getter falló.\n\n")
 
     def write(self, graph: ObjectGraph):
-        """Escribe el bloque de una instancia: un título y una línea por objeto.
+        """Escribe el bloque de una instancia: un título y su árbol.
 
         Al leer una carpeta, agrega una sección cada vez que cambia el .ser de origen. También cuenta los objetos
         por clase para el total de close()."""
@@ -96,7 +75,7 @@ class TextWriter(ObjectGraphWriter):
         self.file.write(f"## Instancia {graph.index}  ({origin}raíz {graph.root}, {len(graph.objects)} objetos)\n")
         for obj in graph.objects.values():
             self.per_class[obj.class_name] += 1
-        self.file.write("\n".join(self.formatter.format_graph(graph)) + "\n\n")
+        self.file.write("\n".join(tree_lines(graph)) + "\n\n")
         self.file.flush()                               # si el proceso se corta, lo escrito queda en disco
 
     def close(self):

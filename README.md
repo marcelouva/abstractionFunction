@@ -4,14 +4,14 @@
 - **Función de abstracción (`abstraction`).** Vincula el modelo con el código Java. A partir del diagrama de
   clases B-UML, genera un archivo JSON que indica qué getter de Java devuelve cada atributo y cada rol del modelo.
 - **Deserializador (`deserializer`).** Lee los objetos Java que BEAPI guardó en archivos `.ser`, usando la función
-  de abstracción para saber qué getters llamar. Con ellos genera un proyecto para el editor web de BESSER, un
+  de abstracción para saber qué getters llamar. Con ellos genera modelos de objetos de BESSER, un
   texto legible o un informe de los invariantes OCL.
 
 Se usan en ese orden, porque el deserializador necesita el archivo que genera el primero:
 
 ```
 modelo.py ──> abstraction ──> modelo.abstraction.json ──┐
-                                                        ├──> deserializer ──> proyecto, texto, informe
+                                                        ├──> deserializer ──> modelos, texto, informe
 objetos .ser + clases .class ───────────────────────────┘
 ```
 
@@ -25,7 +25,8 @@ Contenido: [Requisitos](#1-requisitos) · [Configuración](#2-configuración) ·
 |---|---|---|---|
 | Python 3 (probado con 3.12) | sí | sí | sí |
 | BESSER, con su entorno virtual (probado con 9.0.0) | sí | solo para `--buml-project` y `--conformance` | sí |
-| JDK 8 o posterior (`java` y `javac`) | no | sí | solo los de `deserializer` |
+| JDK 8 o posterior (`java` y `javac`) | no | sí | no |
+| [`anytree`](https://anytree.readthedocs.io) (probado con 2.13.0) | no | sí | no |
 | `pytest` | no | no | sí |
 | [`jmespath`](https://jmespath.org) | no | no | solo los de `abstraction` |
 
@@ -52,10 +53,10 @@ export PYTHONPATH=src/python
 
 `BESSER_HOME` es la raíz del repositorio BESSER. No hace falta definirla si BESSER está instalado como paquete.
 
-La primera vez, instalar en ese entorno las dependencias de los tests:
+La primera vez, instalar en ese entorno `anytree`, que usa el deserializador, y las dependencias de los tests:
 
 ```bash
-pip install pytest jmespath
+pip install anytree pytest jmespath
 ```
 
 Todos los comandos que siguen se ejecutan desde la raíz, con esta configuración. Los ejemplos usan el caso
@@ -164,7 +165,7 @@ Hay tres salidas. Se pueden pedir juntas en un mismo comando, y el `.ser` se lee
 | Salida | Opción | Archivo |
 |---|---|---|
 | texto | por defecto; se quita con `--no-txt` | `<ser>.txt`, o el de `-o` |
-| proyecto de BESSER | `--buml-project` | `<nombre del .ser>_project.py`, uno por cada `.ser` |
+| modelos de objetos de BESSER | `--buml-project` | `model.py` y un `instance_<i>_<nombre del .ser>.py` por instancia |
 | informe de invariantes OCL | `--conformance` | `<salida>_conformance.txt` |
 
 ### Clases Java
@@ -183,31 +184,73 @@ python -m deserializer examples/genealogyId/serializedObjects \
     -a examples/genealogyId/genealogyId.abstraction.json -o salida.txt
 ```
 
-Con una carpeta se leen todos los `.ser` de clases del modelo. Cada instancia es un bloque, con un objeto por línea:
+Con una carpeta se leen todos los `.ser` de clases del modelo. Cada instancia se dibuja como un árbol, al estilo del
+comando `tree`: empieza en el objeto raíz y cada rama lleva el nombre del rol. Los roles sin enlaces no se dibujan.
 
 ```
 ## Instancia 3  (Adam.ser #3, raíz Adam_1, 2 objetos)
-Adam_1(id=0, parents=[Eve_1], spouse=null)
-Eve_1(id=1, parents=[], spouse=null)
+Adam_1 (id=0)
+└── parents: Eve_1 (id=1)
 ```
 
-### Proyecto de BESSER
+Cada objeto se dibuja completo una sola vez. Si vuelve a aparecer, la rama se corta y se indica por qué:
+
+- `(ciclo)`: el objeto está más arriba en la misma rama;
+- `(ya mostrado)`: el objeto está dibujado en otra rama.
+
+```
+## Instancia 1507  (Man.ser #161, raíz Adam_1, 4 objetos)
+Adam_1 (id=0)
+├── parents: Adam_2 (id=0)
+│   └── spouse: Adam_4 (id=0)
+│       └── spouse: Adam_2 (ciclo)
+└── spouse: Adam_3 (id=0)
+    └── spouse: Adam_1 (ciclo)
+```
+
+### Modelos de objetos de BESSER
 
 ```bash
 python -m deserializer examples/genealogyId/serializedObjects/Man.ser \
     -cp examples/genealogyId/bin \
     -a examples/genealogyId/genealogyId.abstraction.json \
     --buml-project --model examples/genealogyId/genealogyId.py \
-    --buml-project-output salida --no-txt --max 20
+    --buml-project-output salida --no-txt --max 5
 ```
 
-Escribe `salida/Man_project.py`, con el modelo de clases y un diagrama de objetos por instancia
-(`Man_instance_1`, `Man_instance_2`, ...). Se importa como proyecto en el editor web de BESSER.
+Escribe en `salida/`:
 
-Con una carpeta en lugar de `Man.ser` se escribe un proyecto por cada `.ser`: `Adam_project.py`,
-`Eve_project.py`, etc. Ahí `--max` cuenta las instancias en total, no por archivo.
+- `model.py`: el modelo de clases con sus invariantes, una sola vez;
+- `instance_1_Man.py`, `instance_2_Man.py`, ...: un modelo de objetos por instancia. El número es la posición de la
+  instancia dentro de su `.ser`.
 
-BESSER admite archivos de hasta 2 MB. Sin `--max`, `Person.ser` (2692 instancias) genera uno de 1,9 MB.
+Cada instancia tiene solo sus objetos e importa las clases de `model.py`, así que los archivos deben quedar juntos.
+Por ejemplo, `instance_3_Man.py`:
+
+```python
+from model import *
+from besser.BUML.metamodel.object import ObjectModel
+import datetime
+
+################
+# OBJECT MODEL #
+################
+adam_1_obj = Adam("Adam_1").attributes(id=0).build()
+adam_2_obj = Adam("Adam_2").attributes(id=0).build()
+
+adam_2_obj.children = adam_1_obj
+
+# Object Model instance
+object_model: ObjectModel = ObjectModel(
+    name="instance_3_Man",
+    objects={adam_1_obj, adam_2_obj}
+)
+```
+
+Si B-UML no puede representar un valor, se omite y queda anotado al final del archivo con `# OMITTED`.
+
+Con una carpeta en lugar de `Man.ser` se escriben las instancias de todos sus `.ser`. Ahí `--max` cuenta las
+instancias en total, no por archivo.
 
 ### Informe de invariantes OCL
 
@@ -233,8 +276,8 @@ BESSER, no pudo evaluar el invariante; no significa que se viole.
 | `--max N` | solo las primeras N instancias, en total |
 | `--java-home CARPETA` | JDK a usar; por defecto, `JAVA_HOME` o el del `PATH` |
 | `--model MODELO.py` | modelo B-UML; obligatorio con `--buml-project` y `--conformance` |
-| `--buml-project` | escribir un proyecto de BESSER por cada `.ser` |
-| `--buml-project-output CARPETA` | carpeta de los proyectos; si no existe, se crea. Por defecto, la de los `.ser` |
+| `--buml-project` | escribir `model.py` y un modelo de objetos de BESSER por instancia |
+| `--buml-project-output CARPETA` | carpeta de esos modelos; si no existe, se crea. Por defecto, la de los `.ser` |
 | `--conformance` | escribir el informe de invariantes, `<salida>_conformance.txt`; `<salida>` es el nombre de `-o` sin extensión |
 | `--conformance-groups N` | grupos de objetos que se muestran por invariante violado (10; `0` = todos) |
 
@@ -244,12 +287,13 @@ BESSER, no pudo evaluar el invariante; no significa que se viole.
 | Mensaje o síntoma | Solución |
 |---|---|
 | `No module named abstraction` o `deserializer` | ejecutar desde la raíz del proyecto, con `PYTHONPATH=src/python` |
+| `No module named 'anytree'` | instalarla en el entorno virtual: `pip install anytree` |
 | `no se encuentra BESSER` | activar el entorno virtual de BESSER y definir `BESSER_HOME` |
 | `no se encuentra java` o `javac` | instalar un JDK o usar `--java-home` |
 | `no existe .../bin` | indicar con `-cp` la carpeta de los `.class` |
 | `the following arguments are required: ser` | indicar el `.ser` sin opción, no con `-o` |
 | `FileNotFoundError` al usar `-o` | crear antes la carpeta de salida |
-| `valores no se pueden representar en B-UML` | se omiten del proyecto, p. ej. una fecha de año menor que 1 |
+| `valores no se pueden representar en B-UML` | se omiten del modelo de objetos, p. ej. una fecha de año menor que 1 |
 
 ## 5. Tests
 
@@ -263,21 +307,11 @@ De una sola carpeta o archivo:
 
 ```bash
 python -m pytest test/python/abstraction -v
-python -m pytest test/python/deserializer -v
 python -m pytest test/python/prompts -v
 python -m pytest test/python/abstraction/test_genealogyId.py -v
 ```
 
 - **`abstraction`:** comparan el JSON generado para varios modelos con el esperado. Si falta BESSER, se omiten.
-- **`deserializer`:** corren una vez por cada `.ser` de `genealogyId`. Comprueban que se lean todas sus instancias y
-  que el proyecto generado tenga el modelo de clases y, por cada instancia, los mismos objetos, valores y enlaces.
-  Si falta BESSER o el JDK, fallan. Para revisar a la vista esas comparaciones, con el contenido leído del `.ser` y
-  el del modelo de BESSER lado a lado, usar `-s`; `-k` elige el `.ser`:
-
-  ```bash
-  python -m pytest test/python/deserializer -s -k "mapped and Adam"
-  ```
-
 - **`prompts`:** comprueban que el prompt completo contenga el modelo y todos los `.java`.
 
 ## 6. Estructura del proyecto
@@ -294,7 +328,7 @@ prompts/           prompt para generar la función de abstracción con un LLM y 
 | Módulo | Código | Tests |
 |---|---|---|
 | `abstraction` | `src/python/abstraction/` | `test/python/abstraction/`; los modelos que usan están en `models/` |
-| `deserializer` | `src/python/deserializer/` | `test/python/deserializer/`; usan `examples/genealogyId` |
+| `deserializer` | `src/python/deserializer/` | por ahora no tiene |
 
 El script `prompts/build_prompt.py` tiene sus tests en `test/python/prompts/`.
 
@@ -329,6 +363,7 @@ examples/<caso>/
 examples/genealogyId/
 ├── serializedObjects/                     los .ser que escribió BEAPI, uno por clase
 ├── bin/                                   los .class compilados
+├── conformance_reference/                 informes de --conformance de cada .ser, para comparar tras la refactorización
 ├── genealogyId.abstraction.json           función de abstracción que usan los comandos de este README
 ├── abstraction_genealogyId_LLM_*.json     funciones de abstracción generadas con distintos LLM
 └── genealogyId.json                       el modelo en el formato JSON del editor; no lo usa ningún módulo

@@ -1,6 +1,6 @@
-"""ObjectGraph -> ObjectModel de B-UML. Lo usan el proyecto de BESSER (--buml-project) y --conformance.
+"""ObjectGraph -> ObjectModel de B-UML. Lo usan los modelos de objetos (--buml-project) y --conformance.
 
-BESSER se importa dentro de las funciones: sin esas opciones, el paquete usa sólo la biblioteca estándar."""
+BESSER se importa dentro de las funciones: sin esas opciones, el paquete no necesita BESSER."""
 import runpy
 from dataclasses import dataclass
 from typing import Any, Iterator, List, Optional
@@ -40,7 +40,7 @@ class OmittedValue:
 def build_object_model(graph: ObjectGraph, abstraction: Abstraction, domain, name: str):
     """Convierte una instancia leída en un modelo de objetos de B-UML: (ObjectModel, [OmittedValue]).
 
-    Es el paso común a --buml-project, que lo escribe en el proyecto, y a --conformance, que evalúa los
+    Es el paso común a --buml-project, que lo escribe en un archivo, y a --conformance, que evalúa los
     invariantes en él. Primero crea los objetos con sus atributos y después los enlaces entre ellos.
 
     Se omiten los objetos que no están en la función de abstracción, y los valores que B-UML no puede

@@ -4,7 +4,7 @@
      ├─ parse_options(argv) -> Options      argumentos, validaciones y valores por defecto
      └─ run(options)
          ├─ load_abstraction                 función de abstracción
-         ├─ build_writers                    las salidas pedidas: .txt, proyectos e informe de invariantes
+         ├─ build_writers                    las salidas pedidas: .txt, modelos de objetos e informe de invariantes
          ├─ dump                             lee los .ser una vez y entrega cada instancia a cada writer
          └─ print_summary                    resumen por stderr
 """
@@ -17,10 +17,10 @@ from typing import Iterable, List, Optional
 
 from .abstraction import Abstraction, load_abstraction
 from .buml_model import load_domain_model
-from .buml_project_writer import BumlProjectWriter, project_path, ser_name
 from .errors import SerDumpError
 from .graph import ObjectGraph
 from .java_reader import JavaSerReader
+from .object_model_writer import MODEL_FILE, ObjectModelWriter, check_distinct_names, ser_name
 from .text_output import TextWriter
 from .writer import ObjectGraphWriter
 
@@ -39,7 +39,7 @@ class Options:
     max_instances: Optional[int]
     text_output: Optional[str]              # None = --no-txt
     model: Optional[str]                    # modelo B-UML (.py); lo necesitan --buml-project y --conformance
-    project_folder: Optional[str]           # dónde escribir los proyectos de BESSER; None = sin --buml-project
+    project_folder: Optional[str]           # dónde escribir los modelos de objetos; None = sin --buml-project
     conformance_output: Optional[str]       # informe de invariantes; None = sin --conformance
     conformance_groups: int
 
@@ -106,8 +106,7 @@ def parse_options(argv: Optional[List[str]] = None) -> Options:
     check_not_an_input("-o", text_output, inputs)
     check_not_an_input("--conformance", conformance_output, inputs)
     if project_folder is not None:
-        for ser in files:
-            check_not_an_input("--buml-project", project_path(project_folder, ser), inputs)
+        check_not_an_input("--buml-project", os.path.join(project_folder, MODEL_FILE), inputs)
     return Options(
         ser=args.ser, ser_files=files, from_folder=from_folder,
         abstraction=args.abstraction, classpath=classpath, java_home=args.java_home, max_instances=args.max,
@@ -145,14 +144,13 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--java-home", help="JDK a usar (por defecto JAVA_HOME o el del PATH)")
     buml = parser.add_argument_group("salidas con el modelo B-UML")
     buml.add_argument("--buml-project", action="store_true",
-                      help="por cada .ser, un proyecto de BESSER con el modelo de clases y un diagrama de objetos por "
-                           "instancia: <nombre del .ser>_project.py. Se importa en el editor web (necesita --model y "
-                           "el python de BESSER)")
+                      help="el modelo de clases (model.py) y un modelo de objetos de BESSER por instancia: "
+                           "instance_<i>_<nombre del .ser>.py (necesita --model y el python de BESSER)")
     buml.add_argument("--model", metavar="MODELO.py",
                       help="modelo B-UML exportado de BESSER, con sus invariantes OCL (lo necesitan --buml-project "
                            "y --conformance)")
     buml.add_argument("--buml-project-output", metavar="CARPETA",
-                      help="carpeta donde escribir los proyectos; si no existe, se crea (por defecto, la de los .ser)")
+                      help="carpeta donde escribir esos modelos; si no existe, se crea (por defecto, la de los .ser)")
     buml.add_argument("--no-txt", action="store_true", help="no escribir el .txt (solo con --buml-project o "
                                                               "--conformance)")
     buml.add_argument("--conformance", action="store_true",
@@ -206,7 +204,8 @@ def build_writers(options: Options) -> List[ObjectGraphWriter]:
     if options.model:                                   # sólo estas salidas necesitan BESSER
         domain = load_domain_model(options.model)
         if options.project_folder is not None:
-            writers.append(BumlProjectWriter(options.project_folder, domain, options.ser))
+            check_distinct_names(options.ser_files)
+            writers.append(ObjectModelWriter(options.project_folder, domain, options.ser))
         if options.conformance_output:
             from .conformance import ConformanceWriter
             writers.append(ConformanceWriter(options.conformance_output, domain, options.model,
