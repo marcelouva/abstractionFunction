@@ -6,10 +6,13 @@ from typing import Any, Dict, List, Optional, Union
 
 @dataclass(frozen=True)
 class EnumValue:
+    """Valor de una enumeración del modelo: su nombre y el del literal."""
+
     enumeration: str
     literal: str
 
     def __str__(self):
+        """Enumeracion.literal (p.ej. BookingStatus.confirmed): así se escribe en el .txt."""
         return f"{self.enumeration}.{self.literal}"
 
 
@@ -31,6 +34,8 @@ Links = Union[List[str], ReadError]        # oids de los objetos enlazados, o el
 
 @dataclass
 class ObjectInstance:
+    """Un objeto leído del .ser, con los valores de sus atributos y los nombres de los objetos enlazados."""
+
     oid: str                                # nombre del objeto: Clase_n
     class_name: str                         # clase dinámica (p.ej. Employee aunque el rol sea Person)
     spec_class: Optional[str]               # clase de la abstracción que lo describe: la suya o el ancestro
@@ -40,6 +45,9 @@ class ObjectInstance:
 
     @property
     def known(self) -> bool:
+        """True si la función de abstracción describe al objeto (su clase o un ancestro).
+
+        De un objeto desconocido no se leyó nada: el .txt lo escribe como Clase_n(?) y B-UML lo omite."""
         return self.spec_class is not None
 
 

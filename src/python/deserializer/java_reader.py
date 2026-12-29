@@ -32,6 +32,9 @@ class JavaSerReader:
     directorio temporal."""
 
     def __init__(self, abstraction: Abstraction, classpath: str, java_home: Optional[str] = None):
+        """Prepara el lector y busca java y javac: si falta el JDK, falla antes de empezar a leer.
+
+        classpath: dónde están los .class del modelo. java_home: el JDK a usar (None = JAVA_HOME o el PATH)."""
         self.abstraction = abstraction
         self.classpath = classpath
         self.java = find_jdk_tool("java", java_home)
@@ -40,12 +43,15 @@ class JavaSerReader:
         self._tmp = None                        # directorio con SerDump.class y spec.tsv
 
     def __enter__(self):
+        """Permite usar el lector con 'with', que garantiza la llamada a close()."""
         return self
 
     def __exit__(self, *exc):
+        """Cierra el lector al salir del 'with', haya habido un error o no."""
         self.close()
 
     def close(self):
+        """Borra el directorio temporal con el ayudante compilado. Se puede llamar más de una vez."""
         if self._tmp is not None:
             self._tmp.cleanup()
             self._tmp = None
@@ -54,6 +60,9 @@ class JavaSerReader:
     def read_all(self, files: List[str], limit: Optional[int] = None,
                  tag_source: bool = False) -> Iterator[ObjectGraph]:
         """Lee los .ser uno tras otro como un solo flujo, numerando las instancias de corrido.
+
+        Es lo que usa la CLI: de aquí salen los grafos que dump entrega a los writers. Cuenta en self.counts las
+        instancias de cada archivo, para el resumen final.
 
         limit: máximo de instancias en total (None = todas).
         tag_source: anotar en cada grafo de qué .ser salió y su posición en él (al leer una carpeta)."""
@@ -73,7 +82,11 @@ class JavaSerReader:
                 yield graph
 
     def read(self, ser_path: str, limit: Optional[int] = None) -> Iterator[ObjectGraph]:
-        """Las instancias de un .ser, en orden (index desde 1). Corta la JVM al llegar a limit."""
+        """Las instancias de un .ser, en orden (index desde 1). Corta la JVM al llegar a limit.
+
+        Ejecuta el ayudante SerDump y convierte en ObjectGraph cada línea JSON a medida que llega, sin cargar todo
+        el archivo en memoria. Si la JVM falla, lanza SerDumpError con sus mensajes; si sólo dio avisos, los
+        muestra por stderr."""
         workdir = self._prepare()
         with tempfile.TemporaryFile("w+", encoding="utf-8") as errors:
             process = subprocess.Popen(
@@ -103,7 +116,9 @@ class JavaSerReader:
 
     # ----------------------------------------------------------------------- preparación
     def _prepare(self) -> str:
-        """Directorio con el ayudante compilado y spec.tsv; se crea la primera vez."""
+        """Directorio con el ayudante compilado y spec.tsv; se crea la primera vez.
+
+        Lo llama read antes de iniciar cada JVM: así SerDump.java se compila una sola vez para todos los .ser."""
         if self._tmp is None:
             self._tmp = tempfile.TemporaryDirectory(prefix="ser_dump_")
             compile_helper(self.javac, self._tmp.name)
@@ -113,7 +128,9 @@ class JavaSerReader:
 
 
 def find_jdk_tool(name: str, java_home: Optional[str]) -> str:
-    """Ruta de java o javac: de java_home, de $JAVA_HOME o del PATH."""
+    """Ruta de java o javac: de java_home, de $JAVA_HOME o del PATH, en ese orden.
+
+    La usa JavaSerReader al crearse. Si no la encuentra, SerDumpError."""
     home = java_home or os.environ.get("JAVA_HOME")
     path = os.path.join(home, "bin", name) if home else shutil.which(name)
     if not path or not os.path.exists(path):
@@ -122,8 +139,10 @@ def find_jdk_tool(name: str, java_home: Optional[str]) -> str:
 
 
 def compile_helper(javac: str, workdir: str):
-    """Compila SerDump.java en workdir. Con --release 8 corre también en una JVM 8; javac 8 no conoce
-    esa opción, así que si falla se reintenta sin ella."""
+    """Compila SerDump.java en workdir, para que read pueda ejecutarlo.
+
+    Con --release 8 corre también en una JVM 8; javac 8 no conoce esa opción, así que si falla se reintenta
+    sin ella."""
     for extra in (["--release", "8"], []):
         result = subprocess.run([javac, *extra, "-encoding", "UTF-8", "-d", workdir, HELPER_SOURCE],
                                 capture_output=True, text=True)
@@ -133,7 +152,9 @@ def compile_helper(javac: str, workdir: str):
 
 
 def spec_lines(abstraction: Abstraction) -> List[str]:
-    """La función de abstracción reducida a lo que necesita SerDump.java (ver su comentario)."""
+    """La función de abstracción reducida a lo que necesita SerDump.java (ver su comentario).
+
+    Son las líneas de spec.tsv, con las que Python le indica a la JVM qué getters invocar en cada clase."""
     lines = []
     for cls in abstraction.classes.values():
         lines.append(f"C\t{cls.name}")
@@ -144,6 +165,10 @@ def spec_lines(abstraction: Abstraction) -> List[str]:
 
 # ------------------------------------------------------------------ JSON del ayudante -> grafo
 def graph_from_json(data: dict) -> ObjectGraph:
+    """Convierte una línea JSON de SerDump, ya parseada, en un ObjectGraph.
+
+    Es el paso de la salida de Java a los objetos de Python: decodifica los valores de los atributos y deja un
+    ReadError en los roles cuyo getter falló."""
     objects = {}
     for o in data["objects"]:
         objects[o["id"]] = ObjectInstance(
@@ -158,7 +183,10 @@ _TEMPORAL = {"LocalDate": datetime.date.fromisoformat, "LocalDateTime": datetime
 
 
 def decode_value(v):
-    """Valor de atributo tal como lo codifica SerDump.value() -> valor Python."""
+    """Valor de atributo tal como lo codifica SerDump.value() -> valor Python.
+
+    JSON sólo representa los valores básicos; el resto (enumeraciones, fechas, NaN, errores) llega como un
+    objeto con una clave que indica el caso. Lo que no tiene equivalente en Python queda como OpaqueValue."""
     if not isinstance(v, dict):
         return v                                   # None, bool, int, float, str
     if "enum" in v:

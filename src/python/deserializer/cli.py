@@ -45,6 +45,10 @@ class Options:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    """Punto de entrada del proceso: interpreta los argumentos, ejecuta la lectura y devuelve el código de salida.
+
+    Es el único lugar que captura SerDumpError: lo muestra como 'error: ...' por stderr y devuelve 1; si todo
+    sale bien devuelve 0. argv: los argumentos (None = los de la línea de comandos)."""
     try:
         run(parse_options(argv))
         return 0
@@ -54,6 +58,11 @@ def main(argv: Optional[List[str]] = None) -> int:
 
 
 def run(options: Options):
+    """Coordina el proceso completo, con las opciones ya validadas.
+
+    Carga la función de abstracción, descarta los .ser que no son de clases del modelo (sólo al leer una
+    carpeta), crea las salidas pedidas, les entrega las instancias leídas y muestra el resumen. El lector y
+    su JVM se cierran siempre, aun si hay un error."""
     abstraction = load_abstraction(options.abstraction)
     if options.from_folder:
         options = replace(options, ser_files=model_class_files(options.ser_files, abstraction))
@@ -66,6 +75,10 @@ def run(options: Options):
 
 # =============================================================================== opciones
 def parse_options(argv: Optional[List[str]] = None) -> Options:
+    """Primer paso del proceso: convierte los argumentos en Options.
+
+    Resuelve los valores por defecto (classpath, nombres de las salidas) y rechaza con SerDumpError las
+    combinaciones de opciones sin sentido y las salidas que pisarían una entrada, antes de leer ningún .ser."""
     args = _parser().parse_args(argv)
     from_folder = os.path.isdir(args.ser)
     files = ser_files(args.ser)
@@ -103,7 +116,10 @@ def parse_options(argv: Optional[List[str]] = None) -> Options:
 
 
 def check_not_an_input(option: str, output: Optional[str], inputs: List[Optional[str]]):
-    """Escribir una salida sobre una entrada la destruiría."""
+    """Comprueba que una salida no sea también una entrada: escribirla la destruiría.
+
+    La usa parse_options con cada archivo a escribir. option es el nombre de la opción, para el mensaje de
+    error; output puede ser None (salida no pedida) y entonces no hay nada que comprobar."""
     if output is None:
         return
     if output.endswith(".ser"):
@@ -115,6 +131,8 @@ def check_not_an_input(option: str, output: Optional[str], inputs: List[Optional
 
 
 def _parser() -> argparse.ArgumentParser:
+    """Define los argumentos de la línea de comandos y su ayuda (-h). Lo usa parse_options, que hace después las
+    validaciones que argparse no puede expresar."""
     parser = argparse.ArgumentParser(description=DESCRIPTION, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("ser", help="archivo .ser escrito por BEAPI, o la carpeta con los .ser "
                                     "(p.ej. serializedObjects/): se leen todos y se escribe un solo .txt")
@@ -147,7 +165,10 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def ser_files(path: str) -> List[str]:
-    """El .ser indicado o, si es una carpeta, todos sus .ser en orden alfabético (numeración reproducible)."""
+    """Los archivos a leer: el .ser indicado o, si path es una carpeta, todos sus .ser.
+
+    Los de una carpeta van en orden alfabético, para que la numeración de las instancias sea reproducible.
+    Es un error que la carpeta no tenga ninguno."""
     if not os.path.isdir(path):
         return [path]
     files = sorted(os.path.join(path, name) for name in os.listdir(path) if name.endswith(".ser"))
@@ -161,7 +182,8 @@ def model_class_files(files: List[str], abstraction: Abstraction) -> List[str]:
 
     BEAPI escribe un .ser por cada clase de prueba, y algunas se agregan sólo para construir valores
     (enumeraciones como Genre, java.time.LocalDate): sus objetos raíz son valores, no instancias del
-    modelo, y se omiten."""
+    modelo, y se omiten. Es un filtro previo a la lectura: run lo aplica antes de iniciar la JVM, y avisa por
+    stderr qué archivos se omiten."""
     kept, skipped = [], []
     for path in files:
         (kept if ser_name(path) in abstraction.classes else skipped).append(os.path.basename(path))
@@ -174,6 +196,10 @@ def model_class_files(files: List[str], abstraction: Abstraction) -> List[str]:
 
 # ================================================================================= ejecución
 def build_writers(options: Options) -> List[ObjectGraphWriter]:
+    """Crea las salidas pedidas, que después dump alimenta con cada instancia.
+
+    El modelo B-UML se carga una sola vez y lo comparten --buml-project y --conformance. Los módulos que
+    necesitan BESSER sólo se usan si se pidió alguna de esas dos."""
     writers: List[ObjectGraphWriter] = []
     if options.text_output:
         writers.append(TextWriter(options.text_output))
@@ -189,7 +215,9 @@ def build_writers(options: Options) -> List[ObjectGraphWriter]:
 
 
 def describe_source(options: Options) -> str:
-    """De dónde se leen los objetos, para el encabezado del .txt: 'x.ser' o 'carpeta/ (a.ser, b.ser)'."""
+    """De dónde se leen los objetos: 'x.ser' o 'carpeta/ (a.ser, b.ser)'.
+
+    run se lo pasa a dump, y cada writer lo recibe en open() para su encabezado (lo usa el .txt)."""
     source = os.path.basename(options.ser.rstrip(os.sep))
     if options.from_folder:
         source += "/ (" + ", ".join(os.path.basename(f) for f in options.ser_files) + ")"
@@ -198,8 +226,10 @@ def describe_source(options: Options) -> str:
 
 def dump(graphs: Iterable[ObjectGraph], writers: List[ObjectGraphWriter], abstraction: Abstraction,
          source: str) -> int:
-    """Entrega cada instancia a todos los writers (el .ser se lee una sola vez). Los writers se cierran
-    siempre, aun si hay un error: el .txt queda con lo leído hasta ese momento. Devuelve cuántas instancias."""
+    """Núcleo del proceso: entrega cada instancia leída a todos los writers y devuelve cuántas fueron.
+
+    graphs es un iterador, así que las instancias se leen a medida que se escriben y el .ser se recorre una
+    sola vez. Los writers se cierran siempre, aun si hay un error: el .txt queda con lo leído hasta ese momento."""
     count = 0
     try:
         for writer in writers:
@@ -215,6 +245,9 @@ def dump(graphs: Iterable[ObjectGraph], writers: List[ObjectGraphWriter], abstra
 
 
 def print_summary(options: Options, count: int, per_file, writers: List[ObjectGraphWriter]):
+    """Último paso del proceso: muestra por stderr cuántas instancias se leyeron y qué escribió cada writer.
+
+    per_file (nombre del .ser -> instancias) sólo se muestra al leer una carpeta."""
     print(f"{count} instancias leídas de {options.ser}", file=sys.stderr)
     if options.from_folder:
         for name, n in per_file.items():

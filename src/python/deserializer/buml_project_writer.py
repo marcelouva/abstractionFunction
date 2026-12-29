@@ -13,12 +13,17 @@ from .writer import ObjectGraphWriter
 
 
 def ser_name(ser: str) -> str:
-    """Nombre del .ser sin carpeta, paquete ni extensión: serializedObjects/paquete.Man.ser -> Man."""
+    """Nombre del .ser sin carpeta, paquete ni extensión: serializedObjects/paquete.Man.ser -> Man.
+
+    Con archivos de BEAPI es el nombre de la clase: la CLI lo usa para elegir los .ser del modelo y este
+    módulo, para nombrar los proyectos y sus diagramas."""
     return os.path.splitext(os.path.basename(ser))[0].rsplit(".", 1)[-1]
 
 
 def project_path(folder: str, ser: str) -> str:
-    """Man.ser -> <folder>/Man_project.py"""
+    """Archivo del proyecto de un .ser: Man.ser -> <folder>/Man_project.py.
+
+    La CLI lo usa para comprobar que no pise una entrada, y BumlProjectWriter para escribirlo."""
     return os.path.join(folder, f"{ser_name(ser)}_project.py")
 
 
@@ -36,9 +41,14 @@ class BumlProjectWriter(ObjectGraphWriter):
         self.omitted_count = 0
 
     def open(self, abstraction: Abstraction, source: str = ""):
+        """Guarda la función de abstracción, necesaria para convertir cada grafo. Todavía no escribe nada."""
         self.abstraction = abstraction
 
     def write(self, graph: ObjectGraph):
+        """Convierte la instancia en un modelo de objetos y lo acumula para el proyecto de su .ser.
+
+        Las instancias llegan ordenadas por archivo: cuando cambia el .ser, el anterior está completo y se escribe
+        su proyecto."""
         ser = graph.source or self.default_source
         if ser != self.current_ser:
             self._write_project()
@@ -49,15 +59,19 @@ class BumlProjectWriter(ObjectGraphWriter):
         self.omitted_count += len(omitted)
 
     def close(self):
+        """Escribe el proyecto del último .ser, que no tiene un archivo siguiente que lo dispare."""
         self._write_project()
 
     def summary(self) -> List[str]:
+        """Los proyectos escritos y, si hubo, cuántos valores no se pudieron representar en B-UML."""
         lines = [f"proyecto BESSER -> {line}" for line in self.written]
         if self.omitted_count:
             lines.append(f"aviso: {self.omitted_count} valores no se pueden representar en B-UML y se omitieron")
         return lines
 
     def _write_project(self):
+        """Escribe con BESSER el proyecto de current_ser (modelo de clases y modelos de objetos acumulados) y vacía
+        la lista para el siguiente. No hace nada si no hay instancias acumuladas."""
         if not self.object_models:
             return
         from besser.BUML.metamodel.project import Project

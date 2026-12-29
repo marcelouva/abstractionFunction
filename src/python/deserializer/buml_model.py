@@ -12,7 +12,10 @@ from .graph import EnumValue, ObjectGraph, OpaqueValue, ReadError
 
 
 def load_domain_model(path: str):
-    """El DomainModel que define el .py del modelo, exportado de BESSER. Ejecuta ese archivo."""
+    """El DomainModel que define el .py del modelo, exportado de BESSER. Ejecuta ese archivo.
+
+    Lo llama build_writers una vez, antes de leer los .ser. El modelo aporta las clases y asociaciones con las
+    que se construyen los objetos, y los invariantes de --conformance."""
     make_besser_importable()
     try:
         from besser.BUML.metamodel.structural import DomainModel
@@ -35,8 +38,14 @@ class OmittedValue:
 
 
 def build_object_model(graph: ObjectGraph, abstraction: Abstraction, domain, name: str):
-    """(ObjectModel de la instancia, [OmittedValue]). Se omiten los objetos que no están en la función de
-    abstracción, y los valores que B-UML no puede representar o que el getter no pudo leer."""
+    """Convierte una instancia leída en un modelo de objetos de B-UML: (ObjectModel, [OmittedValue]).
+
+    Es el paso común a --buml-project, que lo escribe en el proyecto, y a --conformance, que evalúa los
+    invariantes en él. Primero crea los objetos con sus atributos y después los enlaces entre ellos.
+
+    Se omiten los objetos que no están en la función de abstracción, y los valores que B-UML no puede
+    representar o que el getter no pudo leer; estos valores se devuelven en la lista, para que cada salida
+    decida qué hacer."""
     from besser.BUML.metamodel.object import Link, LinkEnd, Object, ObjectModel
     classes = {c.name: c for c in domain.get_classes()}
     literals = {(e.name, literal.name): literal for e in domain.get_enumerations() for literal in e.literals}
@@ -75,7 +84,9 @@ def build_object_model(graph: ObjectGraph, abstraction: Abstraction, domain, nam
 
 
 def buml_value(value: Any, buml_type: Optional[str], literals: dict):
-    """El valor leído como lo espera BESSER. literals: (enumeración, literal) -> literal del modelo."""
+    """El valor leído como lo espera BESSER. Lo usa build_object_model al asignar cada atributo.
+
+    literals: (enumeración, literal) -> literal del modelo."""
     if isinstance(value, EnumValue):
         return literals[value.enumeration, value.literal]
     if buml_type == "float" and isinstance(value, int) and not isinstance(value, bool):
@@ -86,7 +97,7 @@ def buml_value(value: Any, buml_type: Optional[str], literals: dict):
 # ------------------------------------------------------------------------------- enlaces
 @dataclass(frozen=True)
 class GraphLink:
-    """source.role contiene a target; target.opposite contiene a source."""
+    """Un enlace del grafo, contado una sola vez: source.role contiene a target; target.opposite contiene a source."""
     association: str
     source: str                     # oid
     role: str
@@ -95,8 +106,11 @@ class GraphLink:
 
 
 def unique_links(graph: ObjectGraph, abstraction: Abstraction) -> Iterator[GraphLink]:
-    """A.rol -> B y B.opuesto -> A son un solo enlace, pero A.rol -> B y B.rol -> A son dos (p.ej. spouse
-    entre dos personas). Se omiten los enlaces con objetos que no están en la función de abstracción."""
+    """Los enlaces de la instancia sin repetir, para que build_object_model cree un Link por cada uno.
+
+    El grafo tiene cada enlace visto desde sus dos extremos: A.rol -> B y B.opuesto -> A son un solo enlace,
+    pero A.rol -> B y B.rol -> A son dos (p.ej. spouse entre dos personas). Se omiten los enlaces con objetos
+    que no están en la función de abstracción."""
     seen = set()
     for obj in graph.objects.values():
         if not obj.known:

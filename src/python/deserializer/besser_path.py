@@ -8,7 +8,10 @@ from .errors import SerDumpError
 
 
 def make_besser_importable():
-    """BESSER_HOME, si está definido, elige qué BESSER usar aunque haya otro instalado (p.ej. para
+    """Deja BESSER disponible para importar. Se llama antes de cualquier import de besser: al cargar el modelo
+    B-UML (load_domain_model) y al crear el evaluador (Bocl).
+
+    BESSER_HOME, si está definido, elige qué BESSER usar aunque haya otro instalado (p.ej. para
     comparar versiones). Si no, se usa el instalado o se lo busca subiendo desde la carpeta de este
     archivo hasta un directorio que contenga besser/BUML. Si no lo encuentra, SerDumpError."""
     home = os.environ.get("BESSER_HOME")

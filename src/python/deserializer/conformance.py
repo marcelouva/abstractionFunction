@@ -41,6 +41,9 @@ class ViolationGroup:
 
 @dataclass
 class InvariantResult:
+    """Resultados de un invariante en todas las instancias: en cuáles dio cada resultado, por qué no se pudo
+    evaluar y qué objetos lo violan."""
+
     constraint: Any                         # restricción de B-UML (name, expression, context)
     instances: Dict[str, List[int]] = field(default_factory=lambda: {r: [] for r in RESULTS})
     errors: Dict[Tuple[str, ...], List[int]] = field(default_factory=dict)       # error (líneas) -> instancias
@@ -48,11 +51,14 @@ class InvariantResult:
 
     @property
     def name(self) -> str:
+        """Nombre del invariante en el modelo; identifica su renglón en el resumen."""
         return self.constraint.name
 
 
 @dataclass
 class ConformanceResult:
+    """Todo lo que calcula ConformanceChecker y muestra ConformanceReport."""
+
     domain_name: str
     invariants: List[InvariantResult]       # por nombre
     total: int = 0                          # instancias evaluadas
@@ -66,6 +72,8 @@ class ConformanceChecker:
     QUÉ objetos lo violan; los escribe con la notación del .txt (TextFormatter)."""
 
     def __init__(self, bocl: Bocl, domain, abstraction: Abstraction):
+        """Toma del modelo las restricciones que son invariantes ('inv'), ordenadas por nombre, y prepara un
+        resultado vacío para cada una."""
         self.bocl = bocl
         self.abstraction = abstraction
         self.formatter = TextFormatter(abstraction)
@@ -75,7 +83,10 @@ class ConformanceChecker:
         self.result = ConformanceResult(self.domain.name, [InvariantResult(c) for c in constraints])
 
     def check(self, graph: ObjectGraph):
-        """Evalúa todos los invariantes en una instancia y los anota en self.result."""
+        """Evalúa todos los invariantes en una instancia y los anota en self.result.
+
+        ConformanceWriter la llama con cada grafo leído. Convierte la instancia a B-UML una sola vez, y la
+        clasifica según el peor resultado: VIOLATED, después NOT EVALUATED y, si no, PASS."""
         result = self.result
         result.total += 1
         try:
@@ -98,6 +109,10 @@ class ConformanceChecker:
             result.instances[PASS] += 1
 
     def _object_model(self, graph: ObjectGraph):
+        """El modelo de objetos de B-UML de la instancia, sobre el que check evalúa los invariantes.
+
+        Lanza ValueError si hay un valor que B-UML no puede representar: check marca entonces la instancia como
+        NOT EVALUATED."""
         om, omitted = build_object_model(graph, self.abstraction, self.domain, f"instance_{graph.index}")
         for item in omitted:
             if isinstance(item.value, OpaqueValue):     # sin ese valor, el resultado podría ser falso
@@ -105,7 +120,10 @@ class ConformanceChecker:
         return om
 
     def _check_one(self, r: InvariantResult, graph: ObjectGraph, om) -> str:
-        """Evalúa un invariante en una instancia, lo anota en r y devuelve el resultado."""
+        """Evalúa un invariante en una instancia, lo anota en r y devuelve el resultado.
+
+        Los pasos son: buscar objetos de la clase de contexto, parsear, evaluar y, si se viola, averiguar qué
+        objetos son la causa. Un error de B-OCL no corta el proceso: se anota como NOT EVALUATED."""
         c = r.constraint
         context_objects = self._context_objects(om, c.context.name, graph)
         if not context_objects:
@@ -131,14 +149,19 @@ class ConformanceChecker:
     @staticmethod
     def _context_objects(om, class_name: str, graph: ObjectGraph) -> list:
         """Objetos de la clase de contexto, en el orden del grafo (om.objects es un set: su orden depende
-        de la memoria y cambiaría el informe de una corrida a otra)."""
+        de la memoria y cambiaría el informe de una corrida a otra).
+
+        Si no hay ninguno, _check_one da NO OBJECTS sin llamar a B-OCL."""
         order = {oid: i for i, oid in enumerate(graph.objects)}
         return sorted((o for o in om.objects if is_kind_of(o.classifier, class_name)),
                       key=lambda o: order.get(object_name(o), len(order)))
 
     def violation_detail(self, graph: ObjectGraph, ast, om, context_name, context_objects):
         """Para un invariante violado en una instancia: (líneas con los objetos que lo violan, cada uno con la
-        expresión que evaluó B-OCL y su tupla, como clave de agrupación; tuplas de los objetos enlazados a ellos)."""
+        expresión que evaluó B-OCL y su tupla, como clave de agrupación; tuplas de los objetos enlazados a ellos).
+
+        Repite la evaluación objeto por objeto, porque el resultado de B-OCL es uno solo para toda la instancia.
+        _check_one agrupa con la clave las instancias en las que fallan los mismos objetos."""
         lines, culprits = [], []
         for obj in context_objects:
             name = object_name(obj)
@@ -160,7 +183,9 @@ class ConformanceChecker:
 
 
 def linked_objects(graph: ObjectGraph, names: List[str]) -> List[str]:
-    """Objetos enlazados (en cualquier dirección) a los objetos `names`, en el orden del grafo."""
+    """Objetos enlazados (en cualquier dirección) a los objetos `names`, en el orden del grafo.
+
+    violation_detail los agrega al informe como contexto de los objetos que violan el invariante."""
     wanted = set(names)
     linked = set()
     for oid, obj in graph.objects.items():
@@ -188,7 +213,9 @@ def error_lines(stage: str, exc: Exception) -> Tuple[str, ...]:
 
 
 def unsupported_calls(expression: str) -> List[str]:
-    """Operaciones OCL de la expresión que B-OCL no soporta, en orden de aparición."""
+    """Operaciones OCL de la expresión que B-OCL no soporta, en orden de aparición.
+
+    El informe las usa para advertir que un PASS de ese invariante puede ser falso."""
     found = []
     for name in re.findall(r"(?:->|\.)\s*([A-Za-z_]\w*)\s*\(", expression):
         if name not in BOCL_SUPPORTED_CALLS and name not in found:
@@ -197,7 +224,9 @@ def unsupported_calls(expression: str) -> List[str]:
 
 
 def unsupported_note(calls: List[str]) -> List[str]:
-    """Líneas del informe que explican las operaciones no soportadas y cómo evitarlas."""
+    """Líneas del informe que explican las operaciones no soportadas y cómo evitarlas.
+
+    calls es lo que devuelve unsupported_calls; sin operaciones, no hay líneas."""
     if not calls:
         return []
     lines = ["It uses OCL operations that B-OCL does not support: " + ", ".join(f"{c}()" for c in calls) + "."]
@@ -212,15 +241,18 @@ class ConformanceReport:
     max_groups limita los grupos de violaciones que se muestran por invariante (0 = todos)."""
 
     def __init__(self, result: ConformanceResult, model_path: str = "", max_groups: int = 10):
+        """result: lo que calculó ConformanceChecker. model_path: el .py del modelo, para el encabezado."""
         self.result = result
         self.model_path = model_path
         self.max_groups = max_groups
 
     def write(self, path: str):
+        """Escribe el informe en path. Lo llama ConformanceWriter.close() cuando ya se evaluaron las instancias."""
         with open(path, "w", encoding="utf-8") as f:
             f.write("\n".join(self.lines()) + "\n")
 
     def lines(self) -> List[str]:
+        """El informe completo, línea por línea: encabezado, significado de los resultados, resumen y detalle."""
         res = self.result
         lines = ["OCL CONFORMANCE REPORT (B-OCL)",
                  "",
@@ -245,7 +277,10 @@ class ConformanceReport:
         return lines
 
     def summary_lines(self) -> List[str]:
-        """Tabla con un renglón por invariante y el resultado de las instancias con todos juntos."""
+        """Tabla con un renglón por invariante y el resultado de las instancias con todos juntos.
+
+        Se usa dos veces: en el informe y en el resumen que la CLI muestra por stderr. Marca con * los invariantes
+        cuyos PASS pueden ser falsos."""
         res = self.result
         width = max([len("Invariant")] + [len(r.name) + 2 for r in res.invariants])
         lines = ["Invariant".ljust(width) + "".join(f"  {r}" for r in RESULTS),
@@ -269,7 +304,9 @@ class ConformanceReport:
         return lines
 
     def invariant_detail(self, n: int, r: InvariantResult) -> List[str]:
-        """Bloque de un invariante: resultados, por qué no se pudo evaluar y qué objetos lo violan."""
+        """Bloque de un invariante: resultados, por qué no se pudo evaluar y qué objetos lo violan.
+
+        n: número del invariante en el informe. Muestra a lo sumo max_groups grupos de violaciones."""
         c, total = r.constraint, self.result.total
         lines = [f"[{n}] {c.name}", f"    {' '.join(c.expression.split())}"]
         present = [x for x in RESULTS if r.instances[x]]
@@ -312,7 +349,7 @@ class ConformanceReport:
 
 
 def compact_ranges(numbers: List[int]) -> str:
-    """[1, 2, 3, 7, 9, 10] -> '1-3, 7, 9-10'."""
+    """[1, 2, 3, 7, 9, 10] -> '1-3, 7, 9-10'. Abrevia las listas de instancias en el informe."""
     parts, numbers = [], sorted(numbers)
     i = 0
     while i < len(numbers):
@@ -329,6 +366,8 @@ class ConformanceWriter(ObjectGraphWriter):
     """Evalúa cada instancia y escribe el informe en close(): si la lectura se corta, con lo evaluado."""
 
     def __init__(self, path: str, domain, model_path: str, max_groups: int = 10):
+        """path: el informe a escribir. domain y model_path: el modelo B-UML ya cargado y su archivo.
+        max_groups: grupos de violaciones que se muestran por invariante (0 = todos)."""
         self.path = path
         self.domain = domain
         self.model_path = model_path
@@ -338,18 +377,22 @@ class ConformanceWriter(ObjectGraphWriter):
         self.report: Optional[ConformanceReport] = None
 
     def open(self, abstraction: Abstraction, source: str = ""):
+        """Crea el ConformanceChecker, que necesita la función de abstracción para convertir los grafos."""
         self.checker = ConformanceChecker(self.bocl, self.domain, abstraction)
 
     def write(self, graph: ObjectGraph):
+        """Evalúa los invariantes en la instancia. Los resultados se acumulan hasta close()."""
         self.checker.check(graph)
 
     def close(self):
+        """Escribe el informe con todo lo evaluado. Si no se evaluó ninguna instancia, no lo crea."""
         if self.checker is None or self.checker.result.total == 0:
             return
         self.report = ConformanceReport(self.checker.result, self.model_path, self.max_groups)
         self.report.write(self.path)
 
     def summary(self) -> List[str]:
+        """Qué BESSER se usó, dónde quedó el informe y su tabla de resultados."""
         if self.report is None:
             return ["conformidad: no hay instancias para evaluar"]
         return [f"BESSER: {self.bocl.besser_folder}", f"conformidad -> {self.path}",

@@ -16,15 +16,22 @@ class ObjectGraphWriter(ABC):
         writer.summary()                     líneas para el resumen por stderr"""
 
     def open(self, abstraction: Abstraction, source: str = ""):
-        """Antes del primer grafo. source describe de dónde se leen (para encabezados)."""
+        """Se llama una vez, antes del primer grafo, para preparar la salida.
+
+        abstraction: cómo interpretar los grafos. source: de dónde se leen (para encabezados).
+        Por defecto no hace nada."""
 
     @abstractmethod
     def write(self, graph: ObjectGraph):
-        """Un objeto raíz del .ser con todo lo alcanzable desde él."""
+        """Recibe una instancia: un objeto raíz del .ser con todo lo alcanzable desde él.
+
+        Se llama una vez por instancia, en el orden de lectura. Es el único método obligatorio."""
 
     def close(self):
-        """Después del último grafo."""
+        """Se llama después del último grafo, para terminar de escribir y liberar recursos.
+
+        También se llama si hubo un error, incluso si open() no llegó a ejecutarse. Por defecto no hace nada."""
 
     def summary(self) -> List[str]:
-        """Qué escribió, para el resumen final (p.ej. 'texto -> salida.txt')."""
+        """Qué escribió, para el resumen final (p.ej. 'texto -> salida.txt'). Se llama después de close()."""
         return []

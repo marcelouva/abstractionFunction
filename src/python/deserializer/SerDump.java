@@ -4,7 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 
-/** Ayudante de ser_dump.py (lo compila y ejecuta serdump/java_reader.py).
+/** Ayudante del paquete deserializer (lo compila y ejecuta java_reader.py).
  *
  *  Uso: java SerDump spec.tsv archivo.ser
  *
@@ -24,6 +24,8 @@ public class SerDump {
     static final Set<String> CLASSES = new HashSet<String>();
     static final Set<String> WARNED = new HashSet<String>();
 
+    /** Lee spec.tsv, deserializa los objetos raíz del .ser uno por uno y escribe una línea JSON por cada uno.
+     *  Lo ejecuta JavaSerReader.read, que lee esas líneas a medida que salen. */
     public static void main(String[] args) throws Exception {
         for (String line : Files.readAllLines(Paths.get(args[0]), StandardCharsets.UTF_8)) {
             String[] p = line.split("\t");
@@ -49,19 +51,23 @@ public class SerDump {
         out.flush();
     }
 
+    /** La lista asociada a key; si no existe, la crea vacía. Guarda y consulta los getters de cada clase. */
     static List<String[]> list(Map<String, List<String[]>> map, String key) {
         List<String[]> l = map.get(key);
         if (l == null) map.put(key, l = new ArrayList<String[]>());
         return l;
     }
 
-    /** Nombre de la clase de la especificación que describe a c: la propia o el ancestro más cercano. */
+    /** Nombre de la clase de la especificación que describe a c: la propia o el ancestro más cercano, o null si no
+     *  hay ninguna. De ella toma dump los getters a invocar. */
     static String specClass(Class<?> c) {
         for (Class<?> k = c; k != null; k = k.getSuperclass())
             if (CLASSES.contains(k.getSimpleName())) return k.getSimpleName();
         return null;
     }
 
+    /** La línea JSON de una instancia: recorre en anchura los objetos alcanzables desde root y escribe los
+     *  atributos y enlaces de cada uno. Si un getter falla, escribe el error en su lugar y sigue. */
     static String dump(int index, Object root) {
         final IdentityHashMap<Object, String> ids = new IdentityHashMap<Object, String>();
         final Map<String, Integer> counters = new HashMap<String, Integer>();
@@ -130,6 +136,8 @@ public class SerDump {
         return sb.append("]}").toString();
     }
 
+    /** Nombre del objeto en la instancia (Clase_n). La primera vez que aparece lo numera y lo agrega a pending, para
+     *  que dump lo recorra; así cada objeto se escribe una sola vez aunque haya ciclos. */
     static String id(Object o, IdentityHashMap<Object, String> ids, Map<String, Integer> counters,
                      ArrayDeque<Object> pending) {
         String id = ids.get(o);
@@ -144,6 +152,7 @@ public class SerDump {
         return id;
     }
 
+    /** Invoca el getter sobre el objeto por reflection. Si el getter lanza una excepción, relanza la original. */
     static Object call(Object o, String getter) throws Throwable {
         Method m;
         try {
@@ -158,6 +167,7 @@ public class SerDump {
         }
     }
 
+    /** Escribe {"error": mensaje} en lugar del valor que no se pudo leer; en Python será un ReadError. */
     static void error(StringBuilder sb, Throwable t) {
         sb.append("{\"error\":");
         str(sb, t.getMessage() != null && t instanceof RuntimeException && t.getClass() == RuntimeException.class
@@ -165,6 +175,8 @@ public class SerDump {
         sb.append('}');
     }
 
+    /** Escribe el valor de un atributo. Lo que JSON no representa va como un objeto con una clave que indica el
+     *  caso (special, enum, temporal u other); lo interpreta decode_value en java_reader.py. */
     static void value(StringBuilder sb, Object v) {
         if (v == null) {
             sb.append("null");
@@ -203,6 +215,7 @@ public class SerDump {
         }
     }
 
+    /** Escribe s como string JSON, entre comillas y con los caracteres especiales escapados. */
     static void str(StringBuilder sb, String s) {
         sb.append('"');
         for (int i = 0; i < s.length(); i++) {
