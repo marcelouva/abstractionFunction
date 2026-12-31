@@ -54,8 +54,8 @@ class ObjectInstance:
 @dataclass
 class ObjectGraph:
     """Un objeto raíz del .ser y todo lo alcanzable desde él por las asociaciones."""
-    index: int                              # número de instancia (desde 1); con una carpeta, sigue entre archivos
+    index: int                              # número de instancia (desde 1); sigue de un .ser al siguiente
     root: str                               # oid del objeto raíz
     objects: Dict[str, ObjectInstance]      # en orden de recorrido (el raíz primero)
-    source: str = ""                        # con una carpeta: nombre del .ser del que se leyó
-    source_index: int = 0                   # con una carpeta: posición dentro de ese .ser (desde 1)
+    source: str = ""                        # nombre del .ser del que se leyó
+    source_index: int = 0                   # posición dentro de ese .ser (desde 1)

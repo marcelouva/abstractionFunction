@@ -4,12 +4,14 @@
      ├─ parse_options(argv) -> Options      argumentos, validaciones y valores por defecto
      └─ run(options)
          ├─ load_abstraction                 función de abstracción
-         ├─ build_writers                    las salidas pedidas: .txt, modelos de objetos e informe de invariantes
+         ├─ build_writers                    las dos salidas: el texto y los modelos de objetos
+         ├─ prepare_output_folder            crea la carpeta y borra lo generado por la ejecución anterior
          ├─ dump                             lee los .ser una vez y entrega cada instancia a cada writer
          └─ print_summary                    resumen por stderr
 """
 import argparse
 import os
+import re
 import sys
 from contextlib import closing
 from dataclasses import dataclass, replace
@@ -24,7 +26,15 @@ from .object_model_writer import MODEL_FILE, ObjectModelWriter, check_distinct_n
 from .text_output import TextWriter
 from .writer import ObjectGraphWriter
 
-DESCRIPTION = "Lee los objetos serializados por BEAPI (.ser) y los escribe en forma legible."
+DESCRIPTION = "Lee los objetos serializados por BEAPI (.ser) y escribe cada instancia como texto y como modelo de BESSER."
+
+DEFAULT_OUTPUT = "output"
+TEXT_FILE = "instances_objects.txt"
+MODELS_FOLDER = "objectModels"
+# Lo que se borra de la ejecución anterior: subcarpeta de la salida -> nombres de archivo. Los resultados del checker
+# también, porque ya no corresponden a los modelos nuevos.
+GENERATED_FILES = {MODELS_FOLDER: re.compile(r"instance_\d+_.+\.py"),
+                   "results": re.compile(r"result_.+_instance_\d+\.txt")}
 
 
 @dataclass(frozen=True)
@@ -34,14 +44,20 @@ class Options:
     ser_files: List[str]                    # los .ser a leer, en orden
     from_folder: bool
     abstraction: str
+    model: str                              # modelo B-UML (.py)
     classpath: str
     java_home: Optional[str]
-    max_instances: Optional[int]
-    text_output: Optional[str]              # None = --no-txt
-    model: Optional[str]                    # modelo B-UML (.py); lo necesitan --buml-project y --conformance
-    project_folder: Optional[str]           # dónde escribir los modelos de objetos; None = sin --buml-project
-    conformance_output: Optional[str]       # informe de invariantes; None = sin --conformance
-    conformance_groups: int
+    output_folder: str
+
+    @property
+    def text_path(self) -> str:
+        """El archivo de texto con todas las instancias."""
+        return os.path.join(self.output_folder, TEXT_FILE)
+
+    @property
+    def models_folder(self) -> str:
+        """La carpeta de model.py y los modelos de objetos."""
+        return os.path.join(self.output_folder, MODELS_FOLDER)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -61,14 +77,19 @@ def run(options: Options):
     """Coordina el proceso completo, con las opciones ya validadas.
 
     Carga la función de abstracción, descarta los .ser que no son de clases del modelo (sólo al leer una
-    carpeta), crea las salidas pedidas, les entrega las instancias leídas y muestra el resumen. El lector y
-    su JVM se cierran siempre, aun si hay un error."""
+    carpeta), crea las salidas, les entrega las instancias leídas y muestra el resumen. El lector y su JVM se
+    cierran siempre, aun si hay un error.
+
+    La carpeta de salida se prepara al final, cuando ya se cargaron la abstracción, el modelo y Java: si algo de
+    eso falla, no se pierde la salida anterior."""
     abstraction = load_abstraction(options.abstraction)
     if options.from_folder:
         options = replace(options, ser_files=model_class_files(options.ser_files, abstraction))
+    check_distinct_names(options.ser_files)
     writers = build_writers(options)
     with JavaSerReader(abstraction, options.classpath, options.java_home) as reader, \
-            closing(reader.read_all(options.ser_files, options.max_instances, options.from_folder)) as graphs:
+            closing(reader.read_all(options.ser_files)) as graphs:
+        prepare_output_folder(options.output_folder)
         count = dump(graphs, writers, abstraction, describe_source(options))
     print_summary(options, count, reader.counts, writers)
 
@@ -77,88 +98,47 @@ def run(options: Options):
 def parse_options(argv: Optional[List[str]] = None) -> Options:
     """Primer paso del proceso: convierte los argumentos en Options.
 
-    Resuelve los valores por defecto (classpath, nombres de las salidas) y rechaza con SerDumpError las
-    combinaciones de opciones sin sentido y las salidas que pisarían una entrada, antes de leer ningún .ser."""
+    Resuelve los valores por defecto y rechaza con SerDumpError las salidas que pisarían una entrada, antes de
+    leer ningún .ser."""
     args = _parser().parse_args(argv)
-    from_folder = os.path.isdir(args.ser)
     files = ser_files(args.ser)
     # .ser suelto: bin/ en su carpeta; carpeta de .ser: bin/ junto a ella (ambos casos: el padre de args.ser)
     classpath = args.classpath or os.path.join(os.path.dirname(os.path.abspath(args.ser.rstrip(os.sep))), "bin")
     if not args.classpath and not os.path.isdir(classpath):
         raise SerDumpError(f"no existe {classpath}: indique con -cp dónde están los .class del modelo")
-    needs_model = args.buml_project or args.conformance
-    if args.no_txt and not needs_model:
-        raise SerDumpError("--no-txt solo tiene sentido con --buml-project o --conformance")
-    if needs_model and not args.model:
-        raise SerDumpError("--buml-project y --conformance necesitan --model MODELO.py (el modelo B-UML)")
-    if args.model and not needs_model:
-        raise SerDumpError("--model solo tiene sentido con --buml-project o --conformance")
-    if args.buml_project_output and not args.buml_project:
-        raise SerDumpError("--buml-project-output necesita --buml-project")
-    base = args.ser.rstrip(os.sep) if from_folder else os.path.splitext(args.ser)[0]
-    output = args.output or base + ".txt"
-    text_output = None if args.no_txt else output
-    conformance_output = os.path.splitext(output)[0] + "_conformance.txt" if args.conformance else None
-    project_folder = None
-    if args.buml_project:
-        project_folder = args.buml_project_output or (args.ser if from_folder else os.path.dirname(args.ser))
+    options = Options(
+        ser=args.ser, ser_files=files, from_folder=os.path.isdir(args.ser), abstraction=args.abstraction,
+        model=args.model, classpath=classpath, java_home=args.java_home, output_folder=args.output)
     inputs = [*files, args.abstraction, args.model]
-    check_not_an_input("-o", text_output, inputs)
-    check_not_an_input("--conformance", conformance_output, inputs)
-    if project_folder is not None:
-        check_not_an_input("--buml-project", os.path.join(project_folder, MODEL_FILE), inputs)
-    return Options(
-        ser=args.ser, ser_files=files, from_folder=from_folder,
-        abstraction=args.abstraction, classpath=classpath, java_home=args.java_home, max_instances=args.max,
-        text_output=text_output, model=args.model, project_folder=project_folder,
-        conformance_output=conformance_output, conformance_groups=args.conformance_groups)
+    check_not_an_input(options.text_path, inputs)
+    check_not_an_input(os.path.join(options.models_folder, MODEL_FILE), inputs)
+    return options
 
 
-def check_not_an_input(option: str, output: Optional[str], inputs: List[Optional[str]]):
+def check_not_an_input(output: str, inputs: List[str]):
     """Comprueba que una salida no sea también una entrada: escribirla la destruiría.
 
-    La usa parse_options con cada archivo a escribir. option es el nombre de la opción, para el mensaje de
-    error; output puede ser None (salida no pedida) y entonces no hay nada que comprobar."""
-    if output is None:
-        return
-    if output.endswith(".ser"):
-        raise SerDumpError(f"{option} {output}: es un archivo de salida y no puede terminar en .ser; "
-                           "el .ser a leer va sin opción (python -m deserializer objects.ser -a ...)")
+    La usa parse_options con los archivos de nombre fijo que se van a escribir."""
     for path in inputs:
-        if path and os.path.exists(path) and os.path.exists(output) and os.path.samefile(path, output):
-            raise SerDumpError(f"{option} {output}: es un archivo de entrada y se perdería; elija otro nombre")
+        if os.path.exists(path) and os.path.exists(output) and os.path.samefile(path, output):
+            raise SerDumpError(f"{output} es un archivo de entrada y se perdería: elija otra carpeta con -o")
 
 
 def _parser() -> argparse.ArgumentParser:
     """Define los argumentos de la línea de comandos y su ayuda (-h). Lo usa parse_options, que hace después las
     validaciones que argparse no puede expresar."""
-    parser = argparse.ArgumentParser(description=DESCRIPTION, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(description=DESCRIPTION)
     parser.add_argument("ser", help="archivo .ser escrito por BEAPI, o la carpeta con los .ser "
-                                    "(p.ej. serializedObjects/): se leen todos y se escribe un solo .txt")
+                                    "(p.ej. serializedObjects/): se leen todos")
     parser.add_argument("-a", "--abstraction", required=True,
                         help="función de abstracción (.json generado con python -m abstraction)")
+    parser.add_argument("--model", metavar="MODELO.py", required=True,
+                        help="modelo de clases B-UML exportado de BESSER, con sus invariantes OCL")
     parser.add_argument("-cp", "--classpath", help="clases Java del modelo (por defecto bin/ junto al .ser "
                                                    "o junto a la carpeta)")
-    parser.add_argument("-o", "--output", help="archivo de salida (por defecto <ser>.txt, o <carpeta>.txt)")
-    parser.add_argument("--max", type=int, help="escribir solo las primeras N instancias (en total)")
+    parser.add_argument("-o", "--output", metavar="CARPETA", default=DEFAULT_OUTPUT,
+                        help="carpeta de salida; si no existe, se crea (por defecto, output/ en la carpeta actual)")
     parser.add_argument("--java-home", help="JDK a usar (por defecto JAVA_HOME o el del PATH)")
-    buml = parser.add_argument_group("salidas con el modelo B-UML")
-    buml.add_argument("--buml-project", action="store_true",
-                      help="el modelo de clases (model.py) y un modelo de objetos de BESSER por instancia: "
-                           "instance_<i>_<nombre del .ser>.py (necesita --model y el python de BESSER)")
-    buml.add_argument("--model", metavar="MODELO.py",
-                      help="modelo B-UML exportado de BESSER, con sus invariantes OCL (lo necesitan --buml-project "
-                           "y --conformance)")
-    buml.add_argument("--buml-project-output", metavar="CARPETA",
-                      help="carpeta donde escribir esos modelos; si no existe, se crea (por defecto, la de los .ser)")
-    buml.add_argument("--no-txt", action="store_true", help="no escribir el .txt (solo con --buml-project o "
-                                                              "--conformance)")
-    buml.add_argument("--conformance", action="store_true",
-                      help="evaluar con B-OCL los invariantes del modelo en cada instancia; el informe va a "
-                           "<salida>_conformance.txt, junto al .txt (necesita --model y el python de BESSER)")
-    buml.add_argument("--conformance-groups", type=int, default=10, metavar="N",
-                      help="grupos de objetos que violan cada invariante que se muestran en el informe "
-                           "(por defecto 10; 0 = todos)")
     return parser
 
 
@@ -166,9 +146,11 @@ def ser_files(path: str) -> List[str]:
     """Los archivos a leer: el .ser indicado o, si path es una carpeta, todos sus .ser.
 
     Los de una carpeta van en orden alfabético, para que la numeración de las instancias sea reproducible.
-    Es un error que la carpeta no tenga ninguno."""
-    if not os.path.isdir(path):
+    Es un error que path no exista o que la carpeta no tenga ninguno."""
+    if os.path.isfile(path):
         return [path]
+    if not os.path.isdir(path):
+        raise SerDumpError(f"no existe {path}")
     files = sorted(os.path.join(path, name) for name in os.listdir(path) if name.endswith(".ser"))
     if not files:
         raise SerDumpError(f"no hay archivos .ser en {path}")
@@ -194,23 +176,26 @@ def model_class_files(files: List[str], abstraction: Abstraction) -> List[str]:
 
 # ================================================================================= ejecución
 def build_writers(options: Options) -> List[ObjectGraphWriter]:
-    """Crea las salidas pedidas, que después dump alimenta con cada instancia.
+    """Crea las dos salidas, que después dump alimenta con cada instancia: el texto y los modelos de objetos."""
+    domain = load_domain_model(options.model)
+    return [TextWriter(options.text_path), ObjectModelWriter(options.models_folder, domain)]
 
-    El modelo B-UML se carga una sola vez y lo comparten --buml-project y --conformance. Los módulos que
-    necesitan BESSER sólo se usan si se pidió alguna de esas dos."""
-    writers: List[ObjectGraphWriter] = []
-    if options.text_output:
-        writers.append(TextWriter(options.text_output))
-    if options.model:                                   # sólo estas salidas necesitan BESSER
-        domain = load_domain_model(options.model)
-        if options.project_folder is not None:
-            check_distinct_names(options.ser_files)
-            writers.append(ObjectModelWriter(options.project_folder, domain, options.ser))
-        if options.conformance_output:
-            from .conformance import ConformanceWriter
-            writers.append(ConformanceWriter(options.conformance_output, domain, options.model,
-                                             options.conformance_groups))
-    return writers
+
+def prepare_output_folder(folder: str):
+    """Crea la carpeta de salida, si no existe, y borra los archivos que generó la ejecución anterior.
+
+    Sólo borra los de GENERATED_FILES: cualquier otro archivo que haya en la carpeta se conserva."""
+    try:
+        os.makedirs(folder, exist_ok=True)
+        for subfolder, generated_name in GENERATED_FILES.items():
+            path = os.path.join(folder, subfolder)
+            if not os.path.isdir(path):
+                continue
+            for name in os.listdir(path):
+                if generated_name.fullmatch(name):
+                    os.remove(os.path.join(path, name))
+    except OSError as e:
+        raise SerDumpError(f"no se puede preparar la carpeta de salida {folder}: {e.strerror}")
 
 
 def describe_source(options: Options) -> str:

@@ -76,3 +76,6 @@ library.json
 
 # Note: genealogyId.abstraction.json is kept in version control as a reference example
 
+
+# Salida de deserializer y checker: se vuelve a generar con los comandos del README
+output/

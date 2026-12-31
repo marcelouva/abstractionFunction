@@ -1,4 +1,4 @@
-"""Dónde está BESSER: la única búsqueda del paquete besser (la usan --buml-project y --conformance).
+"""Dónde está BESSER: la única búsqueda del paquete besser (la usan deserializer y checker).
 
 No importa BESSER: sólo deja sys.path listo para que el import funcione."""
 import os

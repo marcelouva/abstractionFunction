@@ -1,6 +1,6 @@
-"""ObjectGraph -> ObjectModel de B-UML. Lo usan los modelos de objetos (--buml-project) y --conformance.
+"""ObjectGraph -> ObjectModel de B-UML. Lo usa ObjectModelWriter.
 
-BESSER se importa dentro de las funciones: sin esas opciones, el paquete no necesita BESSER."""
+BESSER se importa dentro de las funciones, después de que make_besser_importable lo encuentre."""
 import runpy
 from dataclasses import dataclass
 from typing import Any, Iterator, List, Optional
@@ -15,7 +15,7 @@ def load_domain_model(path: str):
     """El DomainModel que define el .py del modelo, exportado de BESSER. Ejecuta ese archivo.
 
     Lo llama build_writers una vez, antes de leer los .ser. El modelo aporta las clases y asociaciones con las
-    que se construyen los objetos, y los invariantes de --conformance."""
+    que se construyen los objetos, y los invariantes que se escriben en model.py."""
     make_besser_importable()
     try:
         from besser.BUML.metamodel.structural import DomainModel
@@ -40,12 +40,11 @@ class OmittedValue:
 def build_object_model(graph: ObjectGraph, abstraction: Abstraction, domain, name: str):
     """Convierte una instancia leída en un modelo de objetos de B-UML: (ObjectModel, [OmittedValue]).
 
-    Es el paso común a --buml-project, que lo escribe en un archivo, y a --conformance, que evalúa los
-    invariantes en él. Primero crea los objetos con sus atributos y después los enlaces entre ellos.
+    La usa ObjectModelWriter con cada instancia. Primero crea los objetos con sus atributos y después los enlaces entre ellos.
 
     Se omiten los objetos que no están en la función de abstracción, y los valores que B-UML no puede
-    representar o que el getter no pudo leer; estos valores se devuelven en la lista, para que cada salida
-    decida qué hacer."""
+    representar o que el getter no pudo leer; estos valores se devuelven en la lista, para que la salida
+    los informe."""
     from besser.BUML.metamodel.object import Link, LinkEnd, Object, ObjectModel
     classes = {c.name: c for c in domain.get_classes()}
     literals = {(e.name, literal.name): literal for e in domain.get_enumerations() for literal in e.literals}

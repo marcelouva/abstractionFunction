@@ -1,0 +1,461 @@
+OCL CONFORMANCE REPORT (B-OCL)
+
+Model:        examples/genealogyId/genealogyId.py
+Domain model: Class_Diagram
+Checked:      673 instances
+Invariants:   16
+
+What the results mean:
+  PASS           the invariant is true in the instance.
+  VIOLATED       the invariant is false in the instance.
+  NOT EVALUATED  B-OCL could not evaluate the invariant, so the result is unknown.
+                 It is not counted as a violation.
+  NO OBJECTS     the instance has no object of the context class,
+                 so the invariant is true.
+
+=== SUMMARY ===
+
+Invariant                            PASS  VIOLATED  NOT EVALUATED  NO OBJECTS
+-----------------------------------  ----  --------  -------------  ----------
+Adam_inv_15_1                         378         0              0         295
+Eve_inv_16_1                          673         0              0           0
+adam_has_no_parents                   298        80              0         295
+adam_married_to_eve                    65       313              0         295
+eve_has_no_parents                     17       656              0           0
+eve_married_to_adam                    45       628              0           0
+man_married_to_a_woman                  0         0            576          97
+marriage_is_symmetric                   0         0            673           0
+not_married_to_a_parent                 0         0            673           0
+not_own_ancestor *                    673         0              0           0
+one_adam                                0         0            378         295
+one_eve                                 0         0            673           0
+spouses_share_no_parent                 0         0            673           0
+two_parents_are_a_woman_and_a_man *     5         0            668           0
+two_parents_except_adam_and_eve         0         0            673           0
+woman_married_to_a_man                  0         0            673           0
+
+* B-OCL does not support some operations of this invariant: its PASS results
+  may be wrong (see the details).
+
+Instances (all invariants together):
+  0 of 673 pass every invariant.
+  672 of 673 violate at least one invariant.
+  1 of 673 have no violation, but some invariant could not be evaluated.
+
+=== DETAILS BY INVARIANT ===
+
+[1] Adam_inv_15_1
+    context Adam inv Adam_inv_15_1 : self.id=0
+    Result:
+      PASS            378 instances: 2, 6, 10-32, 34, 36, 38, 40, 42, 44-49, 51, 53, 55, 57, 59, 61-66, 68, 70, 72, 74, 76, 78-167, 169-170, 178-179, 187-188, 196-197, 206-209, 224-227, 241-242, 250-251, 259-260, 268-269, 277-278, 287-290, 304-305, 313-314, 322-323, 330-342, 344, 346, 354-382, 410-493, 500, 507, 514-519, 538-557, 564, 571, 578-583, 602-621, 628, 635, 642-647, 666-673
+      NO OBJECTS      295 instances: 1, 3-5, 7-9, 33, 35, 37, 39, 41, 43, 50, 52, 54, 56, 58, 60, 67, 69, 71, 73, 75, 77, 168, 171-177, 180-186, 189-195, 198-205, 210-223, 228-240, 243-249, 252-258, 261-267, 270-276, 279-286, 291-303, 306-312, 315-321, 324-329, 343, 345, 347-353, 383-409, 494-499, 501-506, 508-513, 520-537, 558-563, 565-570, 572-577, 584-601, 622-627, 629-634, 636-641, 648-665
+
+[2] Eve_inv_16_1
+    context Eve inv Eve_inv_16_1 : self.id=1
+    Result: PASS in all 673 instances.
+
+[3] adam_has_no_parents
+    context Adam inv adam_has_no_parents: self.parents->size()=0
+    Result:
+      PASS            298 instances: 2, 6, 10-17, 29, 31, 46, 48, 63, 65, 78-167, 169-170, 178-179, 187-188, 196-197, 206-209, 224-227, 241-242, 250-251, 259-260, 268-269, 277-278, 287-290, 304-305, 313-314, 322-323, 339-341, 362-382, 410-420, 425-484, 489-493, 500, 507, 514-519, 538-548, 553-557, 564, 571, 578-583, 602-612, 617-621, 628, 635, 642-647
+      VIOLATED         80 instances: 18-28, 30, 32, 34, 36, 38, 40, 42, 44-45, 47, 49, 51, 53, 55, 57, 59, 61-62, 64, 66, 68, 70, 72, 74, 76, 330-338, 342, 344, 346, 354-361, 421-424, 485-488, 549-552, 613-616, 666-673
+      NO OBJECTS      295 instances: 1, 3-5, 7-9, 33, 35, 37, 39, 41, 43, 50, 52, 54, 56, 58, 60, 67, 69, 71, 73, 75, 77, 168, 171-177, 180-186, 189-195, 198-205, 210-223, 228-240, 243-249, 252-258, 261-267, 270-276, 279-286, 291-303, 306-312, 315-321, 324-329, 343, 345, 347-353, 383-409, 494-499, 501-506, 508-513, 520-537, 558-563, 565-570, 572-577, 584-601, 622-627, 629-634, 636-641, 648-665
+
+    Objects that violate it (instances with the same objects are shown together):
+
+      Instances 18, 21-26, 485, 549, 613 (10 instances):
+        Adam_1   (B-OCL evaluated: 1 == 0)
+            Adam_1(id=0, parents=[Adam_2], spouse=null)
+        Linked objects (instance 18):
+            Eve_1(id=1, parents=[Adam_1], spouse=null)
+            Adam_2(id=0, parents=[], spouse=null)
+
+      Instances 19, 421 (2 instances):
+        Adam_1   (B-OCL evaluated: 1 == 0)
+            Adam_1(id=0, parents=[Adam_3], spouse=null)
+        Linked objects (instance 19):
+            Eve_1(id=1, parents=[Adam_1], spouse=Adam_2)
+            Adam_3(id=0, parents=[], spouse=null)
+
+      Instance 20:
+        Adam_2   (B-OCL evaluated: 1 == 0)
+            Adam_2(id=0, parents=[Adam_3], spouse=null)
+        Linked objects (instance 20):
+            Eve_1(id=1, parents=[Adam_1, Adam_2], spouse=null)
+            Adam_3(id=0, parents=[], spouse=null)
+
+      Instances 27-28, 34, 36, 40, 42, 422, 550, 614 (9 instances):
+        Adam_1   (B-OCL evaluated: 1 == 0)
+            Adam_1(id=0, parents=[Eve_2], spouse=null)
+        Linked objects (instance 27):
+            Eve_1(id=1, parents=[Adam_1], spouse=null)
+            Eve_2(id=1, parents=[], spouse=null)
+
+      Instance 30:
+        Adam_2   (B-OCL evaluated: 1 == 0)
+            Adam_2(id=0, parents=[Eve_2], spouse=null)
+        Linked objects (instance 30):
+            Eve_1(id=1, parents=[Adam_1, Adam_2], spouse=null)
+            Eve_2(id=1, parents=[], spouse=null)
+
+      Instances 32, 38, 486 (3 instances):
+        Adam_1   (B-OCL evaluated: 1 == 0)
+            Adam_1(id=0, parents=[Eve_3], spouse=null)
+        Linked objects (instance 32):
+            Eve_1(id=1, parents=[Eve_2, Adam_1], spouse=null)
+            Eve_3(id=1, parents=[], spouse=null)
+
+      Instances 44-45, 49, 53, 55, 59, 423, 487, 615 (9 instances):
+        Adam_1   (B-OCL evaluated: 1 == 0)
+            Adam_1(id=0, parents=[Man_1], spouse=null)
+        Linked objects (instance 44):
+            Eve_1(id=1, parents=[Adam_1], spouse=null)
+            Man_1(id=792, parents=[], spouse=null)
+
+      Instance 47:
+        Adam_2   (B-OCL evaluated: 1 == 0)
+            Adam_2(id=0, parents=[Man_1], spouse=null)
+        Linked objects (instance 47):
+            Eve_1(id=1, parents=[Adam_1, Adam_2], spouse=null)
+            Man_1(id=839, parents=[], spouse=null)
+
+      Instances 51, 57, 551 (3 instances):
+        Adam_1   (B-OCL evaluated: 1 == 0)
+            Adam_1(id=0, parents=[Man_2], spouse=null)
+        Linked objects (instance 51):
+            Eve_1(id=1, parents=[Man_1, Adam_1], spouse=null)
+            Man_2(id=882, parents=[], spouse=null)
+
+      Instances 61-62, 66, 68, 72, 74, 424, 488, 552 (9 instances):
+        Adam_1   (B-OCL evaluated: 1 == 0)
+            Adam_1(id=0, parents=[Woman_1], spouse=null)
+        Linked objects (instance 61):
+            Eve_1(id=1, parents=[Adam_1], spouse=null)
+            Woman_1(id=1220, parents=[], spouse=null)
+
+      ... and 21 more groups (32 instances). Use --conformance-groups 0 to see all of them.
+
+[4] adam_married_to_eve
+    context Adam inv adam_married_to_eve: self.spouse->forAll(p | p.id=1 ) and self.spouse->size() = 1
+    Result:
+      PASS             65 instances: 6, 29, 46, 63, 87-90, 93-104, 169, 178, 187, 196, 206-207, 224-225, 241, 250, 259, 268, 277, 287-288, 304, 313, 322, 335-337, 342, 344, 346, 355-357, 359-361, 475-477, 490, 514, 539-541, 554, 578, 603-605, 618, 642
+      VIOLATED        313 instances: 2, 10-28, 30-32, 34, 36, 38, 40, 42, 44-45, 47-49, 51, 53, 55, 57, 59, 61-62, 64-66, 68, 70, 72, 74, 76, 78-86, 91-92, 105-167, 170, 179, 188, 197, 208-209, 226-227, 242, 251, 260, 269, 278, 289-290, 305, 314, 323, 330-334, 338-341, 354, 358, 362-382, 410-474, 478-489, 491-493, 500, 507, 515-519, 538, 542-553, 555-557, 564, 571, 579-583, 602, 606-617, 619-621, 628, 635, 643-647, 666-673
+      NO OBJECTS      295 instances: 1, 3-5, 7-9, 33, 35, 37, 39, 41, 43, 50, 52, 54, 56, 58, 60, 67, 69, 71, 73, 75, 77, 168, 171-177, 180-186, 189-195, 198-205, 210-223, 228-240, 243-249, 252-258, 261-267, 270-276, 279-286, 291-303, 306-312, 315-321, 324-329, 343, 345, 347-353, 383-409, 494-499, 501-506, 508-513, 520-537, 558-563, 565-570, 572-577, 584-601, 622-627, 629-634, 636-641, 648-665
+
+    Objects that violate it (instances with the same objects are shown together):
+
+      Instances 2, 10, 12-17, 31, 48, 65, 91-92, 141, 144-150, 153-159, 162-167, 170, 179, 188, 197, 208-209, 226-227, 242, 251, 260, 269, 278, 289-290, 305, 314, 323, 338-341, 354, 358, 365-382, 411-413, 430-435, 437-442, 444-450, 456-474, 479-484, 493, 500, 507, 517-519, 538, 543-548, 557, 564, 571, 581-583, 602, 607-612, 621, 628, 635, 645-647 (155 instances):
+        Adam_1   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Adam_1(id=0, parents=[], spouse=null)
+        Linked objects (instance 2):
+            Eve_1(id=1, parents=[Adam_1], spouse=null)
+
+      Instances 11, 143, 152, 161, 362-364, 410, 415-420, 429, 436, 443, 453-455, 478, 542, 606 (23 instances):
+        Adam_1   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Adam_1(id=0, parents=[], spouse=null)
+        Adam_2   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Adam_2(id=0, parents=[], spouse=null)
+        Linked objects (instance 11):
+            Eve_1(id=1, parents=[Adam_1, Adam_2], spouse=null)
+
+      Instances 18, 21-26, 485, 549, 613 (10 instances):
+        Adam_1   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Adam_1(id=0, parents=[Adam_2], spouse=null)
+        Adam_2   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Adam_2(id=0, parents=[], spouse=null)
+        Linked objects (instance 18):
+            Eve_1(id=1, parents=[Adam_1], spouse=null)
+
+      Instance 19:
+        Adam_1   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Adam_1(id=0, parents=[Adam_3], spouse=null)
+        Adam_3   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Adam_3(id=0, parents=[], spouse=null)
+        Linked objects (instance 19):
+            Eve_1(id=1, parents=[Adam_1], spouse=Adam_2)
+
+      Instance 20:
+        Adam_1   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Adam_1(id=0, parents=[], spouse=null)
+        Adam_2   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Adam_2(id=0, parents=[Adam_3], spouse=null)
+        Adam_3   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Adam_3(id=0, parents=[], spouse=null)
+        Linked objects (instance 20):
+            Eve_1(id=1, parents=[Adam_1, Adam_2], spouse=null)
+
+      Instances 27-28, 34, 36, 40, 42, 550, 614 (8 instances):
+        Adam_1   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Adam_1(id=0, parents=[Eve_2], spouse=null)
+        Linked objects (instance 27):
+            Eve_1(id=1, parents=[Adam_1], spouse=null)
+            Eve_2(id=1, parents=[], spouse=null)
+
+      Instance 30:
+        Adam_1   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Adam_1(id=0, parents=[], spouse=null)
+        Adam_2   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Adam_2(id=0, parents=[Eve_2], spouse=null)
+        Linked objects (instance 30):
+            Eve_1(id=1, parents=[Adam_1, Adam_2], spouse=null)
+            Eve_2(id=1, parents=[], spouse=null)
+
+      Instances 32, 38, 486 (3 instances):
+        Adam_1   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Adam_1(id=0, parents=[Eve_3], spouse=null)
+        Linked objects (instance 32):
+            Eve_1(id=1, parents=[Eve_2, Adam_1], spouse=null)
+            Eve_3(id=1, parents=[], spouse=null)
+
+      Instances 44-45, 49, 53, 55, 59, 487, 615 (8 instances):
+        Adam_1   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Adam_1(id=0, parents=[Man_1], spouse=null)
+        Linked objects (instance 44):
+            Eve_1(id=1, parents=[Adam_1], spouse=null)
+            Man_1(id=792, parents=[], spouse=null)
+
+      Instance 47:
+        Adam_1   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Adam_1(id=0, parents=[], spouse=null)
+        Adam_2   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Adam_2(id=0, parents=[Man_1], spouse=null)
+        Linked objects (instance 47):
+            Eve_1(id=1, parents=[Adam_1, Adam_2], spouse=null)
+            Man_1(id=839, parents=[], spouse=null)
+
+      ... and 74 more groups (102 instances). Use --conformance-groups 0 to see all of them.
+
+[5] eve_has_no_parents
+    context Eve inv eve_has_no_parents: self.parents->size()=0
+    Result:
+      PASS             17 instances: 1, 6-9, 330, 335-337, 340-341, 348-353
+      VIOLATED        656 instances: 2-5, 10-329, 331-334, 338-339, 342-347, 354-673
+
+    Objects that violate it (instances with the same objects are shown together):
+
+      Instances 2, 18, 27, 44, 61, 78, 88, 106, 124, 666-673 (17 instances):
+        Eve_1   (B-OCL evaluated: 1 == 0)
+            Eve_1(id=1, parents=[Adam_1], spouse=null)
+        Linked objects (instance 2):
+            Adam_1(id=0, parents=[], spouse=null)
+
+      Instances 3, 87, 195, 205, 223 (5 instances):
+        Eve_1   (B-OCL evaluated: 1 == 0)
+            Eve_1(id=1, parents=[Eve_2], spouse=null)
+        Linked objects (instance 3):
+            Eve_2(id=1, parents=[], spouse=null)
+
+      Instances 4, 105, 150, 204, 240, 258, 267, 276, 286 (9 instances):
+        Eve_1   (B-OCL evaluated: 1 == 0)
+            Eve_1(id=1, parents=[Man_1], spouse=null)
+        Linked objects (instance 4):
+            Man_1(id=10, parents=[], spouse=null)
+
+      Instances 5, 123, 159, 222, 249, 285, 303, 312, 321 (9 instances):
+        Eve_1   (B-OCL evaluated: 1 == 0)
+            Eve_1(id=1, parents=[Woman_1], spouse=null)
+        Linked objects (instance 5):
+            Woman_1(id=16, parents=[], spouse=null)
+
+      Instances 10, 19, 28, 45, 62, 79, 90, 108, 126, 331, 338, 354, 358 (13 instances):
+        Eve_1   (B-OCL evaluated: 1 == 0)
+            Eve_1(id=1, parents=[Adam_1], spouse=Adam_2)
+        Linked objects (instance 10):
+            Adam_1(id=0, parents=[], spouse=null)
+            Adam_2(id=0, parents=[], spouse=Eve_1)
+
+      Instances 11, 20, 30, 47, 64, 80, 92, 110, 128, 421-428 (17 instances):
+        Eve_1   (B-OCL evaluated: 2 == 0)
+            Eve_1(id=1, parents=[Adam_1, Adam_2], spouse=null)
+        Linked objects (instance 11):
+            Adam_1(id=0, parents=[], spouse=null)
+            Adam_2(id=0, parents=[], spouse=null)
+
+      Instances 12, 21, 32, 49, 66, 81, 94, 112, 130, 450, 459, 461, 463 (13 instances):
+        Eve_1   (B-OCL evaluated: 2 == 0)
+            Eve_1(id=1, parents=[Eve_2, Adam_1], spouse=null)
+        Linked objects (instance 12):
+            Eve_2(id=1, parents=[], spouse=null)
+            Adam_1(id=0, parents=[], spouse=null)
+
+      Instances 13, 22, 34, 51, 68, 82, 96, 114, 132, 451, 454, 460, 464, 466-468, 470 (17 instances):
+        Eve_1   (B-OCL evaluated: 2 == 0)
+            Eve_1(id=1, parents=[Man_1, Adam_1], spouse=null)
+        Linked objects (instance 13):
+            Man_1(id=51, parents=[], spouse=null)
+            Adam_1(id=0, parents=[], spouse=null)
+
+      Instances 14, 23, 36, 53, 70, 83, 98, 116, 134, 452, 455, 462, 465, 469, 471-473 (17 instances):
+        Eve_1   (B-OCL evaluated: 2 == 0)
+            Eve_1(id=1, parents=[Woman_1, Adam_1], spouse=null)
+        Linked objects (instance 14):
+            Woman_1(id=53, parents=[], spouse=null)
+            Adam_1(id=0, parents=[], spouse=null)
+
+      Instances 15, 24, 38, 55, 72, 84, 100, 118, 136 (9 instances):
+        Eve_1   (B-OCL evaluated: 1 == 0)
+            Eve_1(id=1, parents=[Adam_1], spouse=Eve_2)
+        Linked objects (instance 15):
+            Adam_1(id=0, parents=[], spouse=null)
+            Eve_2(id=1, parents=[], spouse=Eve_1)
+
+      ... and 226 more groups (530 instances). Use --conformance-groups 0 to see all of them.
+
+[6] eve_married_to_adam
+    context Eve inv eve_married_to_adam: self.spouse->forAll(p | p.id=0 ) and self.spouse->size() = 1
+    Result:
+      PASS             45 instances: 6, 10, 19, 45-46, 62-63, 79, 89-90, 107-108, 125-126, 151, 160, 259, 268, 277, 287-288, 304, 313, 322, 330-331, 333-334, 336-337, 354, 356-358, 360-361, 410, 412-413, 538, 540-541, 602, 604-605
+      VIOLATED        628 instances: 1-5, 7-9, 11-18, 20-44, 47-61, 64-78, 80-88, 91-106, 109-124, 127-150, 152-159, 161-258, 260-267, 269-276, 278-286, 289-303, 305-312, 314-321, 323-329, 332, 335, 338-353, 355, 359, 362-409, 411, 414-537, 539, 542-601, 603, 606-673
+
+    Objects that violate it (instances with the same objects are shown together):
+
+      Instance 1:
+        Eve_1   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Eve_1(id=1, parents=[], spouse=null)
+
+      Instances 2, 18, 44, 61, 78, 88, 106, 124, 666, 668-673 (15 instances):
+        Eve_1   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Eve_1(id=1, parents=[Adam_1], spouse=null)
+        Linked objects (instance 2):
+            Adam_1(id=0, parents=[], spouse=null)
+
+      Instance 3:
+        Eve_1   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Eve_1(id=1, parents=[Eve_2], spouse=null)
+        Eve_2   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Eve_2(id=1, parents=[], spouse=null)
+
+      Instances 4, 105, 150, 258, 267, 276, 286 (7 instances):
+        Eve_1   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Eve_1(id=1, parents=[Man_1], spouse=null)
+        Linked objects (instance 4):
+            Man_1(id=10, parents=[], spouse=null)
+
+      Instances 5, 123, 159, 285, 303, 312, 321 (7 instances):
+        Eve_1   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Eve_1(id=1, parents=[Woman_1], spouse=null)
+        Linked objects (instance 5):
+            Woman_1(id=16, parents=[], spouse=null)
+
+      Instance 7:
+        Eve_1   (B-OCL evaluated: ( (1 == 0 ) and 1 == 1))
+            Eve_1(id=1, parents=[], spouse=Eve_2)
+        Eve_2   (B-OCL evaluated: ( (1 == 0 ) and 1 == 1))
+            Eve_2(id=1, parents=[], spouse=Eve_1)
+
+      Instance 8:
+        Eve_1   (B-OCL evaluated: ( (23 == 0 ) and 1 == 1))
+            Eve_1(id=1, parents=[], spouse=Man_1)
+        Linked objects (instance 8):
+            Man_1(id=23, parents=[], spouse=Eve_1)
+
+      Instance 9:
+        Eve_1   (B-OCL evaluated: ( (24 == 0 ) and 1 == 1))
+            Eve_1(id=1, parents=[], spouse=Woman_1)
+        Linked objects (instance 9):
+            Woman_1(id=24, parents=[], spouse=Eve_1)
+
+      Instances 11, 20, 47, 64, 80, 92, 110, 128, 421, 423-428 (15 instances):
+        Eve_1   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Eve_1(id=1, parents=[Adam_1, Adam_2], spouse=null)
+        Linked objects (instance 11):
+            Adam_1(id=0, parents=[], spouse=null)
+            Adam_2(id=0, parents=[], spouse=null)
+
+      Instances 12, 21, 49, 66, 81, 94, 112, 130 (8 instances):
+        Eve_1   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Eve_1(id=1, parents=[Eve_2, Adam_1], spouse=null)
+        Eve_2   (B-OCL evaluated: ( ( ) and 0 == 1))
+            Eve_2(id=1, parents=[], spouse=null)
+        Linked objects (instance 12):
+            Adam_1(id=0, parents=[], spouse=null)
+
+      ... and 394 more groups (571 instances). Use --conformance-groups 0 to see all of them.
+
+[7] man_married_to_a_woman
+    context Man inv man_married_to_a_woman: self.spouse.oclIsKindOf(Woman)
+    Result:
+      NOT EVALUATED   576 instances: 2, 4, 6, 8, 10-32, 34-36, 38, 40-42, 44-66, 68-70, 72, 74-76, 78-167, 169-170, 172, 175, 177-185, 187-188, 190, 193, 196-197, 199, 202, 204-221, 224-227, 230-231, 236-237, 240-248, 250-251, 253, 256, 258-311, 313-314, 316, 319, 322-323, 325, 328, 330-342, 344-346, 348, 350-352, 354-382, 384-385, 388, 390-392, 394-402, 404, 406-408, 410-493, 495, 498, 500-507, 509, 512, 514-519, 521, 524-525, 528, 530-535, 538-621, 623, 626, 628-635, 637, 640, 642-647, 649, 652-653, 656, 658-663, 666-673
+      NO OBJECTS       97 instances: 1, 3, 5, 7, 9, 33, 37, 39, 43, 67, 71, 73, 77, 168, 171, 173-174, 176, 186, 189, 191-192, 194-195, 198, 200-201, 203, 222-223, 228-229, 232-235, 238-239, 249, 252, 254-255, 257, 312, 315, 317-318, 320-321, 324, 326-327, 329, 343, 347, 349, 353, 383, 386-387, 389, 393, 403, 405, 409, 494, 496-497, 499, 508, 510-511, 513, 520, 522-523, 526-527, 529, 536-537, 622, 624-625, 627, 636, 638-639, 641, 648, 650-651, 654-655, 657, 664-665
+
+    Why it could not be evaluated (instances 2, 4, 6, 8, 10-32, 34-36, 38, 40-42, 44-66, 68-70, 72, 74-76, 78-167, 169-170, 172, 175, 177-185, 187-188, 190, 193, 196-197, 199, 202, 204-221, 224-227, 230-231, 236-237, 240-248, 250-251, 253, 256, 258-311, 313-314, 316, 319, 322-323, 325, 328, 330-342, 344-346, 348, 350-352, 354-382, 384-385, 388, 390-392, 394-402, 404, 406-408, 410-493, 495, 498, 500-507, 509, 512, 514-519, 521, 524-525, 528, 530-535, 538-621, 623, 626, 628-635, 637, 640, 642-647, 649, 652-653, 656, 658-663, 666-673):
+      Error while evaluating the constraint (B-OCL):
+      TypeError: __str__ returned non-string (type NoneType)
+
+[8] marriage_is_symmetric
+    context Person inv marriage_is_symmetric: (self.spouse <> null) implies (self = self.spouse.spouse)
+    Result: NOT EVALUATED in all 673 instances.
+
+    Why it could not be evaluated (all instances):
+      Error while evaluating the constraint (B-OCL):
+      SyntaxError: B-OCL generated an invalid Python expression
+
+[9] not_married_to_a_parent
+    context Person inv not_married_to_a_parent: self.parents->intersection(self.spouse)->size()=0
+    Result: NOT EVALUATED in all 673 instances.
+
+    Why it could not be evaluated (all instances):
+      Error while evaluating the constraint (B-OCL):
+      SyntaxError: B-OCL generated an invalid Python expression
+
+[10] not_own_ancestor
+    context Person inv not_own_ancestor: self.parents->closure(parents)->excludes(self)
+    Result: PASS in all 673 instances.
+
+    Warning: B-OCL may report PASS even if the invariant is false.
+    It uses OCL operations that B-OCL does not support: closure().
+
+[11] one_adam
+    context Adam inv one_adam: Adam::allInstances()->size() = 1
+    Result:
+      NOT EVALUATED   378 instances: 2, 6, 10-32, 34, 36, 38, 40, 42, 44-49, 51, 53, 55, 57, 59, 61-66, 68, 70, 72, 74, 76, 78-167, 169-170, 178-179, 187-188, 196-197, 206-209, 224-227, 241-242, 250-251, 259-260, 268-269, 277-278, 287-290, 304-305, 313-314, 322-323, 330-342, 344, 346, 354-382, 410-493, 500, 507, 514-519, 538-557, 564, 571, 578-583, 602-621, 628, 635, 642-647, 666-673
+      NO OBJECTS      295 instances: 1, 3-5, 7-9, 33, 35, 37, 39, 41, 43, 50, 52, 54, 56, 58, 60, 67, 69, 71, 73, 75, 77, 168, 171-177, 180-186, 189-195, 198-205, 210-223, 228-240, 243-249, 252-258, 261-267, 270-276, 279-286, 291-303, 306-312, 315-321, 324-329, 343, 345, 347-353, 383-409, 494-499, 501-506, 508-513, 520-537, 558-563, 565-570, 572-577, 584-601, 622-627, 629-634, 636-641, 648-665
+
+    Why it could not be evaluated (instances 2, 6, 10-32, 34, 36, 38, 40, 42, 44-49, 51, 53, 55, 57, 59, 61-66, 68, 70, 72, 74, 76, 78-167, 169-170, 178-179, 187-188, 196-197, 206-209, 224-227, 241-242, 250-251, 259-260, 268-269, 277-278, 287-290, 304-305, 313-314, 322-323, 330-342, 344, 346, 354-382, 410-493, 500, 507, 514-519, 538-557, 564, 571, 578-583, 602-621, 628, 635, 642-647, 666-673):
+      Error while evaluating the constraint (B-OCL):
+      SyntaxError: B-OCL generated an invalid Python expression
+
+[12] one_eve
+    context Eve inv one_eve: Eve::allInstances()->size() = 1
+    Result: NOT EVALUATED in all 673 instances.
+
+    Why it could not be evaluated (all instances):
+      Error while evaluating the constraint (B-OCL):
+      SyntaxError: B-OCL generated an invalid Python expression
+
+[13] spouses_share_no_parent
+    context Person inv spouses_share_no_parent: self.spouse.parents->intersection(self.parents)->isEmpty()
+    Result: NOT EVALUATED in all 673 instances.
+
+    Why it could not be evaluated (all instances):
+      Error while evaluating the constraint (B-OCL):
+      SyntaxError: B-OCL generated an invalid Python expression
+
+[14] two_parents_are_a_woman_and_a_man
+    context Person inv two_parents_are_a_woman_and_a_man: self.parents->size() = 2 implies self.parents->exists(p, q: Person | p.oclIsKindOf(Woman) and q.oclIsKindOf(Man))
+    Result:
+      PASS              5 instances: 1, 6-9
+      NOT EVALUATED   668 instances: 2-5, 10-673
+
+    Warning: B-OCL may report PASS even if the invariant is false.
+    It uses OCL operations that B-OCL does not support: oclIsKindOf().
+
+    Why it could not be evaluated (instances 2-5, 10-673):
+      Error while evaluating the constraint (B-OCL):
+      TypeError: __str__ returned non-string (type NoneType)
+
+[15] two_parents_except_adam_and_eve
+    context Person inv two_parents_except_adam_and_eve: not (self.oclIsTypeOf(Adam) or self.oclIsTypeOf(Eve)) implies (self.parents->size() = 2)
+    Result: NOT EVALUATED in all 673 instances.
+
+    Why it could not be evaluated (all instances):
+      Error while evaluating the constraint (B-OCL):
+      SyntaxError: B-OCL generated an invalid Python expression
+
+[16] woman_married_to_a_man
+    context Woman inv woman_married_to_a_man: self.spouse.oclIsKindOf(Man)
+    Result: NOT EVALUATED in all 673 instances.
+
+    Why it could not be evaluated (all instances):
+      Error while evaluating the constraint (B-OCL):
+      TypeError: __str__ returned non-string (type NoneType)

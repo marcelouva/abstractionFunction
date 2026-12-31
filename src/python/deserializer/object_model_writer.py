@@ -16,6 +16,7 @@ from .writer import ObjectGraphWriter
 
 MODEL_FILE = "model.py"
 IMPORT_MODEL = "from model import *\n"
+ROOT_MARK = "# ROOT"
 OMITTED_MARK = "# OMITTED"
 
 
@@ -42,11 +43,10 @@ def check_distinct_names(ser_files: List[str]):
 class ObjectModelWriter(ObjectGraphWriter):
     """Escribe model.py al abrir y un archivo por cada instancia que recibe. No acumula instancias en memoria."""
 
-    def __init__(self, folder: str, domain, default_source: str):
-        """domain: el DomainModel. default_source: el .ser de los grafos sin source (cuando se lee uno solo)."""
+    def __init__(self, folder: str, domain):
+        """folder: dónde escribir; si no existe, se crea. domain: el DomainModel del modelo de clases."""
         self.folder = folder
         self.domain = domain
-        self.default_source = default_source
         self.instances = 0
         self.omitted_count = 0
 
@@ -64,41 +64,44 @@ class ObjectModelWriter(ObjectGraphWriter):
         """Convierte la instancia en un modelo de objetos y lo escribe en instance_<i>_<nombre del .ser>.py.
 
         <i> es la posición de la instancia dentro de su .ser, desde 1."""
-        ser = graph.source or self.default_source
-        name = f"instance_{graph.source_index or graph.index}_{ser_name(ser)}"
+        name = f"instance_{graph.source_index}_{ser_name(graph.source)}"
         object_model, omitted = build_object_model(graph, self.abstraction, self.domain, name)
-        self._write_instance(os.path.join(self.folder, f"{name}.py"), object_model, omitted)
+        self._write_instance(os.path.join(self.folder, f"{name}.py"), object_model, instance_comments(graph.root, omitted))
         self.instances += 1
         self.omitted_count += len(omitted)
 
     def summary(self) -> List[str]:
         """La carpeta escrita y, si hubo, cuántos valores no se pudieron representar en B-UML."""
-        lines = [f"modelos de objetos -> {self.folder or '.'} ({MODEL_FILE} y {self.instances} instancias)"]
+        lines = [f"modelos de objetos -> {self.folder} ({MODEL_FILE} y {self.instances} instancias)"]
         if self.omitted_count:
             lines.append(f"aviso: {self.omitted_count} valores no se pueden representar en B-UML y se omitieron")
         return lines
 
     @staticmethod
-    def _write_instance(path: str, object_model, omitted: List[OmittedValue]):
-        """Escribe el modelo de objetos con BESSER y le agrega la importación de model.py y los valores omitidos."""
+    def _write_instance(path: str, object_model, comments: str):
+        """Escribe el modelo de objetos con BESSER y le agrega la importación de model.py y los comentarios."""
         from besser.utilities.buml_code_builder.domain_model_builder import object_model_to_code
         try:
             object_model_to_code(object_model, path)
             with open(path, encoding="utf-8") as f:
                 code = f.read()
             with open(path, "w", encoding="utf-8") as f:
-                f.write(IMPORT_MODEL + code + omitted_comments(omitted))
+                f.write(IMPORT_MODEL + code + comments)
         except (OSError, ValueError) as e:
             raise SerDumpError(f"no se puede escribir el modelo de objetos {path}: {e}")
 
 
-def omitted_comments(omitted: List[OmittedValue]) -> str:
-    """Comentarios con los valores que B-UML no puede representar, p. ej.
+def instance_comments(root: str, omitted: List[OmittedValue]) -> str:
+    """Datos de la instancia que no entran en un modelo de objetos, como comentarios al final del archivo:
 
+        # ROOT Booking_1
         # OMITTED Booking_1.check_in: java.time.LocalDate
 
-    Quien verifique la instancia los necesita: sin esos valores, el resultado de un invariante podría ser falso.
-    Los getters que fallaron no se anotan, porque --conformance tampoco los tiene en cuenta."""
-    lines = [f"{OMITTED_MARK} {item.oid}.{item.name}: {item.value.java_class}\n"
-             for item in omitted if isinstance(item.value, OpaqueValue)]
-    return "\n" + "".join(lines) if lines else ""
+    ROOT es el objeto raíz, donde empieza el árbol. OMITTED, un valor que B-UML no puede representar: quien verifique
+    la instancia lo necesita, porque sin él el resultado de un invariante podría ser falso. Los getters que fallaron
+    no se anotan: se ven en el texto, como !error."""
+    lines = [f"{ROOT_MARK} {root}\n"]
+    for item in omitted:
+        if isinstance(item.value, OpaqueValue):
+            lines.append(f"{OMITTED_MARK} {item.oid}.{item.name}: {item.value.java_class}\n")
+    return "\n" + "".join(lines)

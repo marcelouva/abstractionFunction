@@ -3,38 +3,10 @@ from collections import Counter
 from typing import List
 
 from .abstraction import Abstraction
-from .graph import ObjectGraph, ObjectInstance, ReadError
-from .object_tree import ALREADY_SHOWN, CYCLE, format_value, tree_lines
+from .errors import SerDumpError
+from .graph import ObjectGraph
+from .object_tree import ALREADY_SHOWN, CYCLE, tree_lines
 from .writer import ObjectGraphWriter
-
-
-class TextFormatter:
-    """Notación de los objetos en una línea. La usa el informe de --conformance."""
-
-    def __init__(self, abstraction: Abstraction):
-        """abstraction: de ella toma la multiplicidad de cada rol, que decide cómo se escribe."""
-        self.abstraction = abstraction
-
-    def format_object(self, obj: ObjectInstance) -> str:
-        """Un objeto en una línea: Clase_n(atributo=valor, ..., rol=Objeto | rol=[Objetos]).
-
-        El informe de --conformance la usa para mostrar los objetos que violan un invariante. Un objeto que no está en
-        la función de abstracción se escribe Clase_n(?)."""
-        if not obj.known:
-            return f"{obj.oid}(?)"
-        parts = [f"{name}={format_value(v)}" for name, v in obj.attributes.items()]
-        spec = self.abstraction.classes[obj.spec_class]
-        for role, targets in obj.links.items():
-            end = spec.association(role)
-            if isinstance(targets, ReadError):
-                parts.append(f"{role}=!error({targets.message})")
-            elif end is not None and end.many:
-                parts.append(f"{role}=[{', '.join(targets)}]")
-            else:
-                # un rol simple con más de un objeto es una anomalía del código Java: se deja a la vista
-                parts.append(f"{role}={targets[0] if targets else 'null'}"
-                             + (f" +{len(targets) - 1}" if len(targets) > 1 else ""))
-        return f"{obj.oid}({', '.join(parts)})"
 
 
 class TextWriter(ObjectGraphWriter):
@@ -50,7 +22,10 @@ class TextWriter(ObjectGraphWriter):
 
     def open(self, abstraction: Abstraction, source: str = ""):
         """Crea el .txt y escribe el encabezado, que explica la notación."""
-        self.file = open(self.path, "w", encoding="utf-8")
+        try:
+            self.file = open(self.path, "w", encoding="utf-8")
+        except OSError as e:
+            raise SerDumpError(f"no se puede escribir {self.path}: {e.strerror}")
         self.file.write(
             f"# Objetos de {source}\n"
             "# Cada instancia es un árbol que empieza en su objeto raíz. Notación: rol: Clase_n (atributo=valor, ...)\n"
@@ -63,16 +38,14 @@ class TextWriter(ObjectGraphWriter):
     def write(self, graph: ObjectGraph):
         """Escribe el bloque de una instancia: un título y su árbol.
 
-        Al leer una carpeta, agrega una sección cada vez que cambia el .ser de origen. También cuenta los objetos
+        Agrega una sección cada vez que cambia el .ser de origen. También cuenta los objetos
         por clase para el total de close()."""
         self.instances += 1
-        origin = ""
-        if graph.source:
-            if graph.source != self.current_source:
-                self.current_source = graph.source
-                self.file.write(f"# ===== {graph.source} =====\n\n")
-            origin = f"{graph.source} #{graph.source_index}, "
-        self.file.write(f"## Instancia {graph.index}  ({origin}raíz {graph.root}, {len(graph.objects)} objetos)\n")
+        if graph.source != self.current_source:
+            self.current_source = graph.source
+            self.file.write(f"# ===== {graph.source} =====\n\n")
+        self.file.write(f"## Instancia {graph.index}  ({graph.source} #{graph.source_index}, raíz {graph.root}, "
+                        f"{len(graph.objects)} objetos)\n")
         for obj in graph.objects.values():
             self.per_class[obj.class_name] += 1
         self.file.write("\n".join(tree_lines(graph)) + "\n\n")

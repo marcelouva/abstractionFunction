@@ -24,7 +24,7 @@ class JavaSerReader:
     """Lee archivos .ser llamando por reflection a los getters de la función de abstracción.
 
         with JavaSerReader(abstraction, classpath, java_home) as reader:
-            for graph in reader.read_all(files, limit):
+            for graph in reader.read_all(files):
                 ...
             reader.counts       # instancias leídas por archivo
 
@@ -57,32 +57,24 @@ class JavaSerReader:
             self._tmp = None
 
     # ------------------------------------------------------------------------------ lectura
-    def read_all(self, files: List[str], limit: Optional[int] = None,
-                 tag_source: bool = False) -> Iterator[ObjectGraph]:
+    def read_all(self, files: List[str]) -> Iterator[ObjectGraph]:
         """Lee los .ser uno tras otro como un solo flujo, numerando las instancias de corrido.
 
-        Es lo que usa la CLI: de aquí salen los grafos que dump entrega a los writers. Cuenta en self.counts las
-        instancias de cada archivo, para el resumen final.
-
-        limit: máximo de instancias en total (None = todas).
-        tag_source: anotar en cada grafo de qué .ser salió y su posición en él (al leer una carpeta)."""
+        Es lo que usa la CLI: de aquí salen los grafos que dump entrega a los writers. Anota en cada grafo de qué
+        .ser salió y su posición en él, y cuenta en self.counts las instancias de cada archivo, para el resumen."""
         self.counts = Counter()
         index = 0
         for path in files:
-            remaining = None if limit is None else limit - index
-            if remaining is not None and remaining <= 0:
-                return
             name = os.path.basename(path)
             self.counts[name] += 0                       # que figuren también los .ser sin instancias
-            for graph in self.read(path, remaining):
+            for graph in self.read(path):
                 index += 1
                 self.counts[name] += 1
-                if tag_source:
-                    graph.source, graph.source_index, graph.index = name, graph.index, index
+                graph.source, graph.source_index, graph.index = name, graph.index, index
                 yield graph
 
-    def read(self, ser_path: str, limit: Optional[int] = None) -> Iterator[ObjectGraph]:
-        """Las instancias de un .ser, en orden (index desde 1). Corta la JVM al llegar a limit.
+    def read(self, ser_path: str) -> Iterator[ObjectGraph]:
+        """Las instancias de un .ser, en orden (index desde 1).
 
         Ejecuta el ayudante SerDump y convierte en ObjectGraph cada línea JSON a medida que llega, sin cargar todo
         el archivo en memoria. Si la JVM falla, lanza SerDumpError con sus mensajes; si sólo dio avisos, los
@@ -93,14 +85,10 @@ class JavaSerReader:
                 [self.java, "-cp", workdir + os.pathsep + self.classpath, "SerDump",
                  os.path.join(workdir, "spec.tsv"), ser_path],
                 stdout=subprocess.PIPE, stderr=errors, text=True, encoding="utf-8")
-            count = 0
-            killed = False                               # la cortamos nosotros (límite o lector cerrado)
+            killed = False                               # la cortamos nosotros (lector cerrado)
             try:
                 for line in process.stdout:
                     yield graph_from_json(json.loads(line))
-                    count += 1
-                    if limit is not None and count >= limit:
-                        break
             finally:
                 if process.poll() is None:
                     process.kill()                       # la JVM sigue leyendo: no hace falta el resto

@@ -8,44 +8,31 @@ Los getters se invocan por reflection en la JVM, así que el código Java del mo
 estar en el classpath.
 
 Uso:
-    PYTHONPATH=src/python python3 -m deserializer SER -a ABSTRACCION [-cp CLASSPATH] [-o SALIDA] [--max N] [--java-home DIR]
+    PYTHONPATH=src/python python3 -m deserializer SER -a ABSTRACCION --model MODELO [-cp CLASSPATH] [-o CARPETA]
+                                                  [--java-home DIR]
 
     SER          archivo .ser escrito por BEAPI, o la carpeta donde BEAPI deja un .ser por clase
                  (la carpeta que recibe --serialize-objects, p.ej. serializedObjects/). Con una carpeta se leen
-                 todos sus .ser en orden alfabético y se escribe un solo .txt: una sección por archivo
-                 ("# ===== Adam.ser =====") y las instancias numeradas de corrido
-                 ("## Instancia 12  (Adam.ser #3, raíz ...)").
+                 todos sus .ser en orden alfabético
     -a           función de abstracción (.json generado con python -m abstraction)
+    --model      modelo de clases B-UML (.py) exportado de BESSER, con sus invariantes OCL
     -cp          clases Java compiladas del modelo (por defecto, la carpeta bin/ junto al .ser o a la carpeta)
-    -o           archivo de salida (por defecto, el .ser con extensión .txt; con una carpeta, <carpeta>.txt)
-    --max        escribir solo las primeras N instancias (en total)
+    -o           carpeta de salida; si no existe, se crea (por defecto, output/ en la carpeta actual)
     --java-home  JDK a usar (por defecto JAVA_HOME, o java/javac del PATH)
 
-  Salida:
-    --buml-project         escribe model.py, con el modelo de clases y sus invariantes, y un modelo de objetos de
-                           BESSER por instancia (instance_<i>_<nombre del .ser>.py), que importa model.py.
-                           Necesita --model y BESSER
-    --buml-project-output  carpeta donde escribirlos; si no existe, se crea (por defecto, la de los .ser)
-    --model MODELO.py      modelo B-UML exportado de BESSER: de él sale model.py y de él toma los invariantes
-                           --conformance
-    --no-txt               no escribir el .txt
-    --conformance          evalúa con B-OCL los invariantes OCL del modelo en cada instancia y escribe
-                           <salida>_conformance.txt, junto al .txt: por invariante, cuántas
-                           instancias dan PASS / VIOLATED / NOT EVALUATED / NO OBJECTS, el error de B-OCL
-                           cuando no pudo evaluarlo y qué objetos lo violan.
-                           Necesita --model, BESSER y B-OCL: ejecutar con el python del entorno virtual de BESSER.
-    --conformance-groups N grupos de objetos violadores que se muestran por invariante (10; 0 = todos)
+Salida, siempre con todas las instancias:
+    output/instances_objects.txt                            cada instancia, dibujada como un árbol
+    output/objectModels/model.py                            el modelo de clases con sus invariantes
+    output/objectModels/instance_<i>_<nombre del .ser>.py   un modelo de objetos de BESSER por instancia, que
+                                                            importa model.py; <i> es su posición en el .ser
 
-Ejemplos (desde bounded-exhaustive-api-master):
-    PYTHONPATH=src/python python3 -m deserializer caseStudies/genealogy/serializedObjects \\
-        -a caseStudies/genealogy/genealogy.abstraction.json      # -> caseStudies/genealogy/serializedObjects.txt
+Cada ejecución reemplaza la anterior: borra los instance_*.py de objectModels/ y los result_*.txt de results/ (los
+resultados del checker). No borra ningún otro archivo.
 
-    PYTHONPATH=src/python python3 -m deserializer caseStudies/nuevo_booking/booking_obj.ser \\
-        -a caseStudies/nuevo_booking/nuevo_booking.abstraction.json
-
-    PYTHONPATH=src/python python3 -m deserializer caseStudies/nuevo_booking/booking_obj.ser \\
-        -a caseStudies/nuevo_booking/nuevo_booking.abstraction.json \\
-        --model caseStudies/nuevo_booking/nuevo_booking.py --conformance --max 20
+Ejemplo:
+    PYTHONPATH=src/python python3 -m deserializer examples/genealogyId/serializedObjects \\
+        -a examples/genealogyId/genealogyId.abstraction.json --model examples/genealogyId/genealogyId.py \\
+        -o examples/genealogyId/output
 
 Notación de la salida, un árbol por instancia (un objeto raíz del .ser):
     Booking_1 (id=1, check_in=2000-01-02, booking_status=BookingStatus.confirmed)
@@ -64,10 +51,8 @@ punto de entrada.
     writer.ObjectGraphWriter     interfaz de salida: open(abstraction) / write(graph) / close() / summary()
          +-- text_output.TextWriter          escribe el .txt, con los árboles de object_tree
          +-- object_model_writer.ObjectModelWriter   escribe model.py y un modelo de objetos por instancia
-         +-- conformance.ConformanceWriter   (--conformance) evalúa los invariantes y escribe el informe
 
-Se pueden usar varios writers a la vez: el .ser se lee una sola vez.
-Sin --buml-project ni --conformance no necesita BESSER. Siempre necesita la librería anytree y un JDK (javac y java), 8 o
+El .ser se lee una sola vez para las dos salidas. Necesita BESSER, la librería anytree y un JDK (javac y java), 8 o
 posterior. Los errores se informan como 'error: ...' y terminan con código 1.
 """
 import sys
