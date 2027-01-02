@@ -5,7 +5,7 @@ resultado falso. Pero al parsear el invariante sí la reconoce, y queda en el AS
 comparan sus nodos con los que bocl.evaluator.Evaluator traduce bien.
 
 Las reglas salen de leer el evaluador y de probar cada operación con B-OCL 1.0.1. Si se actualiza B-OCL, hay que
-revisarlas. Los textos están en inglés básico, porque se escriben en los archivos de resultados."""
+revisarlas."""
 import re
 from typing import Iterator, List
 

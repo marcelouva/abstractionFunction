@@ -34,7 +34,8 @@ MODELS_FOLDER = "objectModels"
 # Lo que se borra de la ejecución anterior: subcarpeta de la salida -> nombres de archivo. Los resultados del checker
 # también, porque ya no corresponden a los modelos nuevos.
 GENERATED_FILES = {MODELS_FOLDER: re.compile(r"instance_\d+_.+\.py"),
-                   "results": re.compile(r"result_.+_instance_\d+\.txt")}
+                   # result_*: los que escribía el checker antes de tener un único informe
+                   "results": re.compile(r"conformance_report\.txt|result_.+_instance_\d+\.txt")}
 
 
 @dataclass(frozen=True)

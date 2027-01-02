@@ -1,15 +1,10 @@
 """Deserializa models/genealogyId/Person_test.ser y comprueba sus 4 instancias, con un test por instancia.
-
-El docstring de cada test dibuja los objetos que se serializaron. (ciclo) indica que el objeto está más arriba en la misma
-rama, y (ya mostrado), que está dibujado en otra."""
+"""
 from deserializer_support import attributes_of, classes_of, deserialize, links_of, types_of
 
 
 def test_person_instance_1():
-    """La raíz es un Man: hijo de Adam y Eve.
-
-    Construcción: adam.setSpouse(eve); man.addToParents(adam); man.addToParents(eve)
-
+    """
     Man_1 (id=22)
     ├── parents: Adam_1 (id=0)
     │   └── spouse: Eve_1 (id=1)
@@ -36,10 +31,7 @@ def test_person_instance_1():
 
 
 def test_person_instance_2():
-    """La raíz es una Woman: casada con un hombre que tiene madre.
-
-    Construcción: woman.setSpouse(man); man.addToParents(woman2)
-
+    """
     Woman_1 (id=23)
     └── spouse: Man_1 (id=24)
         ├── parents: Woman_2 (id=25)
@@ -64,10 +56,7 @@ def test_person_instance_2():
 
 
 def test_person_instance_3():
-    """La raíz es un Adam: casado con su abuela.
-
-    Construcción: adam.addToParents(man); man.addToParents(woman); woman.setSpouse(adam)
-
+    """
     Adam_1 (id=0)
     ├── parents: Man_1 (id=26)
     │   └── parents: Woman_1 (id=27)
@@ -94,10 +83,7 @@ def test_person_instance_3():
 
 
 def test_person_instance_4():
-    """La raíz es una Eve: Man_1 es a la vez su padre y su cónyuge.
-
-    Construcción: eve.addToParents(eve2); eve.addToParents(man); eve.setSpouse(man)
-
+    """
     Eve_1 (id=1)
     ├── parents: Eve_2 (id=1)
     ├── parents: Man_1 (id=28)

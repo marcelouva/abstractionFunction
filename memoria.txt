@@ -474,3 +474,492 @@ Se hacen al final, para no documentar comandos que todavía no existen.
   - Una instancia se ejecuta sola desde cualquier carpeta, si model.py está a su lado.
   - Los árboles de las 1346 instancias de Man.ser contienen todos sus objetos.
   - Una instancia con el comentario OMITTED (D5) se ejecuta bien junto a model.py.
+
+
+7. EXPLICACIÓN DEL MÓDULO checker - PROCEDIMIENTO Y FLUJO
+===========================================================
+
+NOTA (1/1/2027): esta sección describe la versión anterior, que escribía un archivo por instancia. Desde entonces hay un
+solo informe (report.py), los resultados están en outcomes.py, y result_writer.py e instance_tree.py ya no existen. La
+versión actual está en docs/informe.txt, sección 3.
+
+DESCRIPCIÓN GENERAL:
+  El módulo checker evalúa restricciones OCL (invariantes) sobre instancias de objetos generadas por
+  el deserializer. Verifica si cada instancia cumple con los invariantes definidos en el modelo B-UML,
+  reportando cuáles se cumplen (PASS), cuáles se violan (VIOLATED), cuáles no se pudieron evaluar
+  (NOT EVALUATED) y en qué casos no hay objetos de esa clase (NO OBJECTS).
+
+COMANDO:
+  PYTHONPATH=src/python python -m checker [CARPETA_objectModels]
+  (por defecto: output/objectModels)
+
+SALIDA:
+  results/result_<nombre_del_ser>_instance_<i>.txt
+  Una tabla resumen mostrando cuántas instancias dieron cada resultado por invariante.
+
+================================================================================
+FLUJO COMPLETO Y PSEUDOCÓDIGO DE CADA ARCHIVO
+================================================================================
+
+A. __main__.py
+==============
+Punto de entrada del módulo (-m checker).
+
+PSEUDOCÓDIGO:
+  IMPORTAR checker.cli.main()
+  sys.exit(main())
+
+Lo único que hace es delegar a cli.py.
+
+
+B. cli.py - ORQUESTACIÓN DEL PROCESO
+=====================================
+Coordina el flujo completo: carga el modelo, itera sobre instancias, evalúa y guarda resultados.
+
+PSEUDOCÓDIGO:
+
+  main(argv):
+    ArgumentParser para línea de comandos
+    TRY:
+      run(carpeta_objectModels)
+      RETURN 0  # éxito
+    CATCH SerDumpError as e:
+      PRINT "error: " + e.mensaje a stderr
+      RETURN 1  # error
+
+  run(models_folder):
+    1. loader = ModelLoader(models_folder)
+       - Carga model.py (compartido por todas las instancias)
+       - Lista todos los archivos instance_<i>_<ser>.py
+       - Extrae el DomainModel de BESSER
+
+    2. checker = InstanceChecker(Bocl(), loader.domain)
+       - Crea el evaluador de OCL
+       - Extrae todos los invariantes (restricciones con 'inv') del modelo
+       - Pre-calcula qué operaciones OCL no soporta B-OCL para cada invariante
+
+    3. writer = ResultWriter(carpeta/results)
+       - Crea la carpeta results/ si no existe
+       - Borra result_*.txt anteriores (evita mezclar ejecuciones)
+
+    4. summary = Summary(invariantes, unsupported)
+       - Preparar estructura para contar resultados por invariante
+
+    5. PARA CADA instancia:
+       a. instance = loader.load(archivo_instancia)
+          - Ejecuta el archivo .py de la instancia
+          - Extrae el ObjectModel de BESSER
+          - Lee marca ROOT para saber cuál es el objeto raíz
+          - Lee marca OMITTED para ver si faltan valores
+
+       b. outcomes = checker.check(instance)
+          - Evalúa todos los invariantes en esa instancia
+          - Devuelve list[InvariantOutcome]
+
+       c. writer.write(instance, outcomes)
+          - Escribe result_<ser>_instance_<i>.txt con:
+            * Resultado general de la instancia
+            * Árbol visual de objetos
+            * Resultado de cada invariante + detalles
+
+       d. summary.add(outcomes)
+          - Suma los conteos en la tabla resumen
+
+    6. PRINT resumen en pantalla
+       - Tabla: invariante × [PASS, VIOLATED, NOT EVALUATED, NO OBJECTS]
+       - Totales: cuántas instancias cumplieron todo, violaron algo, etc.
+       - Advertencias: qué operaciones OCL no se soportan
+
+    7. PRINT "resultados -> <carpeta/results>" a stderr
+
+
+C. model_loader.py - CARGA DE MODELO E INSTANCIAS
+==================================================
+Maneja la carga del DomainModel y las instancias individuales.
+
+CLASES Y PSEUDOCÓDIGO:
+
+  InstanceFile:
+    path: ruta al archivo instance_<i>_<ser>.py
+    ser: nombre del .ser (p.ej. "Adam")
+    index: número de instancia (p.ej. 1, 2, 3)
+
+  Instance:
+    ser: nombre del .ser
+    index: número
+    object_model: ObjectModel de BESSER (con objetos y enlaces)
+    root: nombre del objeto raíz (p.ej. "Adam_1")
+    omitted: list[str] - valores que B-UML no puede representar
+
+  ModelLoader:
+    __init__(folder):
+      1. self.folder = folder
+      2. self.files = find_instance_files(folder)
+         - Busca todos instance_<i>_<ser>.py
+         - Verifica que model.py exista
+         - Retorna list[InstanceFile] ordenado por (ser, index)
+      
+      3. make_besser_importable()
+         - Configura PYTHONPATH para que se pueda importar BESSER
+      
+      4. self.domain = self._load_domain()
+         - Importa model.py
+         - Extrae domain_model (DomainModel de BESSER)
+         - Deshabilita escritura de __pycache__
+
+    load(file: InstanceFile) -> Instance:
+      1. TRY:
+         - Ejecuta archivo instance_<i>_<ser>.py con runpy
+         - Extrae la variable global 'object_model'
+         - Lee el archivo línea por línea
+      2. Busca línea que contiene marca ROOT_MARK (# ROOT Man_1)
+         - Debe haber exactamente UNA
+      3. Busca líneas que contienen marca OMITTED_MARK (# OMITTED ...)
+         - Puede haber cero o más
+      4. RETURN Instance(ser, index, object_model, root, omitted_list)
+
+  find_instance_files(folder) -> List[InstanceFile]:
+    1. Verifica que folder exista
+    2. Verifica que model.py esté en folder
+    3. PARA CADA archivo en folder:
+       - Si coincide con regex instance_(\d+)_(.+)\.py:
+         * Extrae index (número) y ser (nombre .ser)
+         * Crea InstanceFile
+    4. SORT por (ser, index)
+    5. RETURN list
+
+
+D. conformance.py - EVALUACIÓN DE INVARIANTES
+==============================================
+Evalúa los invariantes OCL usando B-OCL.
+
+CLASES:
+
+  InvariantOutcome:
+    constraint: restricción OCL (nombre, expresión, contexto)
+    result: uno de [PASS, VIOLATED, NOT EVALUATED, NO OBJECTS]
+    details: list[str] - qué objetos violan, o por qué fallo
+    unsupported: list[str] - operaciones OCL que B-OCL no soporta
+
+  InstanceChecker:
+    __init__(bocl, domain):
+      1. self.bocl = bocl
+      2. self.domain = domain
+      3. self.invariants = [restricción for restricción in domain.constraints
+                            if 'inv' está en restricción.expression]
+         - Filtra sólo invariantes (no otras restricciones)
+         - Ordena por nombre
+      4. self.unsupported = {nombre: operaciones}
+         - Para cada invariante, pre-calcula qué operaciones no soporta B-OCL
+
+    check(instance: Instance) -> List[InvariantOutcome]:
+      1. SI instance.omitted no está vacío:
+         - Devuelve NOT_EVALUATED para todos los invariantes
+         - Razón: valores omitidos pueden hacer que el resultado sea incorrecto
+      2. SINO:
+         - PARA CADA invariante:
+           * CALL _check_invariant(invariante, instance.object_model)
+           * APPEND InvariantOutcome a lista
+         - RETURN lista
+
+    _check_invariant(constraint, object_model) -> InvariantOutcome:
+      1. context_objects = objetos de la clase de contexto en object_model
+         - Ordenados por clase y número
+         - Excluye subclases (invariante de Person no afecta a Man)
+      
+      2. SI no hay context_objects:
+         RETURN InvariantOutcome(..., NO_OBJECTS)
+      
+      3. TRY:
+         a. ast, context_name = bocl.parse(constraint, domain, object_model)
+            - Parsea la expresión OCL con la gramática ANTLR de BESSER
+            - Construye un AST
+         
+         b. holds = bocl.evaluate(ast, object_model, context_name)
+            - Evalúa el AST sobre TODOS los context_objects
+            - Resultado: True si se cumple, False si se viola
+         
+         c. SI holds:
+            RETURN InvariantOutcome(..., PASS)
+         
+         d. SINO:
+            details = _violation_details(ast, object_model, context_name, context_objects)
+            RETURN InvariantOutcome(..., VIOLATED, details)
+      
+      4. CATCH Exception as e:
+         RETURN InvariantOutcome(..., NOT_EVALUATED, [error_message])
+
+    _violation_details(ast, om, context_name, context_objects) -> List[str]:
+      - B-OCL evalúa sobre TODOS los objetos unidos con AND
+      - Si da False, no sabemos cuál falla
+      - Este método evalúa objeto por objeto para identificarlos
+      
+      details = []
+      found = False
+      PARA CADA objeto en context_objects:
+        TRY:
+          holds_obj, expression = bocl.evaluate_object(ast, om, context_name, objeto)
+          SI NOT holds_obj:
+            details.append(nombre + " violates it")
+            found = True
+        CATCH Exception:
+          details.append(nombre + ": B-OCL could not evaluate")
+      
+      SI NOT found:
+        details.append("All objects pass individually, but fails together")
+      
+      RETURN details
+
+
+E. bocl.py - ADAPTADOR DE B-OCL
+================================
+Interfaz a la evaluadora OCL de BESSER.
+
+CÓMO FUNCIONA B-OCL (3 PASOS):
+  1. PARSE: OCL → AST (con ANTLR de BESSER)
+  2. GENERATE: AST → expresión Python (reemplazando self.atributo por valores)
+  3. EVALUATE: Python eval() → True/False
+
+CLASE:
+
+  Bocl:
+    __init__():
+      - Importa BESSER y bocl (si no están, error claro)
+      - Guarda referencias a las clases para usar en otros métodos
+
+    parse(constraint, domain, om) -> (AST, context_name):
+      1. Crea lexer ANTLR de BESSER: BOCLLexer(expresión OCL)
+      2. Crea parser ANTLR: BOCLParser(tokens)
+      3. Parsea: tree = parser.oclFile()
+      4. Crea visitor: BOCLVisitorImpl(domain, om, contexto)
+         - Convierte el árbol ANTLR en AST de BESSER
+      5. RETURN (AST, nombre_de_la_clase_de_contexto)
+
+    context_objects(om, context_name) -> List[object]:
+      - Extrae los objetos de la clase exacta (sin subclases)
+      - RETURN sorted by name
+
+    evaluate(ast, om, context_name) -> bool:
+      - Evalúa el AST sobre TODOS los context_objects
+      - Genera: "obj1_property AND obj2_property AND ..." (Python expression)
+      - eval() esa expresión
+      - RETURN True si se cumple, False si se viola
+
+    evaluate_object(ast, om, context_name, obj) -> (bool, expression_text):
+      - Evalúa el AST para UN SOLO objeto
+      - RETURN (resultado, la expresión Python que se evaluó)
+      - Usado para identificar qué objeto falla
+
+  object_name(obj) -> str:
+    - Retorna el nombre del objeto: "Booking_1", "Person_1", etc.
+    - Algunos objetos pueden tener atributo "name", así que usa "name_" (con subrayado)
+
+  object_order(obj) -> tuple:
+    - Clave de ordenamiento: (clase, número)
+    - Extrae de "Man_2" → ("Man", 2)
+    - Permite sort consistente (Man_2 antes que Man_10)
+
+
+F. result_writer.py - ESCRIBE ARCHIVOS DE RESULTADOS
+=====================================================
+Escribe el resultado de cada instancia en un archivo .txt.
+
+PSEUDOCÓDIGO:
+
+  ResultWriter:
+    __init__(folder):
+      1. self.folder = folder
+      2. mkdir(folder)
+      3. Borra todos los result_*.txt del folder (ejecución anterior)
+
+    write(instance, outcomes):
+      1. path = "result_<ser>_instance_<i>.txt"
+      2. TRY:
+         - Abre path en write mode (UTF-8)
+         - Escribe líneas = result_lines(instance, outcomes)
+         - Cierra archivo
+      3. CATCH OSError: error
+
+  result_lines(instance, outcomes) -> List[str]:
+    1. Cabecera:
+       - Instance: <nombre del object_model>
+       - Result: <PASS/VIOLATED/NOT EVALUATED>
+       - Warning: si hay operaciones no soportadas
+    2. Sección de objetos:
+       - Llama instance_tree(instance) para dibujar el árbol visual
+    3. Sección de invariantes:
+       PARA CADA outcome:
+         [1] NombreInvariante: PASS
+             expresión OCL aquí
+             detalles (si VIOLATED)
+             warning (si operaciones no soportadas)
+
+
+G. summary.py - TABLA RESUMEN
+==============================
+Cuenta y resume los resultados de todas las instancias.
+
+PSEUDOCÓDIGO:
+
+  Summary:
+    __init__(invariants, unsupported):
+      self.by_invariant = {nombre: Counter() for cada invariante}
+      self.by_instance = Counter()
+
+    add(outcomes):
+      PARA CADA outcome en outcomes:
+        self.by_invariant[nombre][resultado] += 1
+      resultado_instancia = instance_result(outcomes)
+      self.by_instance[resultado_instancia] += 1
+
+    lines() -> List[str]:
+      1. Crea tabla:
+         Invariante  PASS  VIOLATED  NOT_EVALUATED  NO_OBJECTS
+         ───────────────────────────────────────────────────────
+         inv1          5        0          0              0
+         inv2*         3        1          1              0  (* = operaciones no soportadas)
+      
+      2. Totales:
+         De N instancias:
+           X cumplen todos los invariantes
+           Y violan al menos uno
+           Z no violan ninguno, pero alguno no se pudo evaluar
+      
+      3. Advertencias:
+         * B-OCL no soporta estas operaciones (resultados pueden ser falsos):
+           inv1: closure(), size()
+           inv2: excludes(), isEmpty()
+
+
+H. instance_tree.py - DIBUJA EL ÁRBOL DE OBJETOS
+=================================================
+Convierte el ObjectModel de BESSER al formato de árbol visual (como object_tree.py del deserializer).
+
+PSEUDOCÓDIGO:
+
+  instance_tree(instance) -> List[str]:
+    1. Extrae todos los objetos del ObjectModel de BESSER
+    2. Convierte cada uno a ObjectInstance (formato deserializer)
+    3. Crea un ObjectGraph con todos los objetos
+    4. Llama tree_lines(ObjectGraph) para dibujar el árbol
+    5. RETURN las líneas
+
+  _to_object_instance(obj_besser) -> ObjectInstance:
+    1. attributes = {nombre: valor para cada slot del objeto}
+    2. class_name = obj.classifier.name
+    3. RETURN ObjectInstance(nombre, class_name, class_name, attributes, enlaces)
+
+  _navigable_links(obj) -> Dict[str, List[str]]:
+    1. Recorre los enlaces del objeto
+    2. Para cada enlace, extrae el rol navegable
+    3. RETURN {rol: [nombres de objetos enlazados]}
+
+
+I. unsupported.py - DETECTA OPERACIONES OCL NO SOPORTADAS
+==========================================================
+Recorre el AST y encuentra qué operaciones B-OCL no evalúa bien.
+
+PSEUDOCÓDIGO:
+
+  unsupported_operations(ast, expression) -> List[str]:
+    1. Recorre el AST buscando nodos problemáticos
+    2. Busca también "self" dentro de iteradores en el texto
+    3. RETURN lista sin duplicados
+
+  _find(node, in_iterator=False) -> Iterator[str]:
+    Recorre el AST recursivamente:
+    - LoopExp (forAll, exists, select): posibles problemas
+    - IfExp (if-then-else): recursa en branches
+    - OperationCallExpression (llamadas): revisa cada una
+    - PropertyCallExpression (navegación): recursa en source
+
+  OPERACIONES NO SOPORTADAS (ejemplos):
+    - closure()
+    - collect()
+    - select() / reject() sin size()
+    - isEmpty() / notEmpty()
+    - Comparaciones de objetos
+    - Comparaciones de fechas
+    - allInstances()
+    - Variables en iteradores
+    - self dentro de iteradores
+
+================================================================================
+FLUJO GENERAL (DE ARRIBA HACIA ABAJO)
+================================================================================
+
+USUARIO EJECUTA:
+  python -m checker output/objectModels
+
+FLUJO:
+  1. __main__.py llama a cli.main()
+  
+  2. cli.main():
+     - Parsea línea de comandos
+     - Llama a run(output/objectModels)
+  
+  3. cli.run():
+     a. loader = ModelLoader(output/objectModels)
+        - Carga model.py
+        - Lista instance_1_Adam.py, instance_2_Adam.py, ..., instance_1_Eve.py, etc.
+     
+     b. checker = InstanceChecker(Bocl(), loader.domain)
+        - Extrae invariantes del modelo
+        - Pre-calcula operaciones no soportadas
+     
+     c. writer = ResultWriter(output/results)
+        - Prepara carpeta de resultados
+     
+     d. summary = Summary(...)
+        - Prepara tabla resumen
+     
+     e. PARA CADA archivo instance_<i>_<ser>.py:
+        i. instance = loader.load(archivo)
+           - Ejecuta el archivo
+           - Extrae ObjectModel
+           - Lee ROOT y OMITTED
+        
+        ii. outcomes = checker.check(instance)
+            - PARA CADA invariante:
+              * B-OCL parsea y evalúa
+              * Genera InvariantOutcome
+        
+        iii. writer.write(instance, outcomes)
+             - Escribe result_<ser>_instance_<i>.txt
+        
+        iv. summary.add(outcomes)
+            - Suma conteos
+     
+     f. Imprime table resumen en pantalla
+     g. Imprime "resultados -> output/results"
+
+SALIDA FINAL:
+  - output/results/result_Adam_instance_1.txt
+  - output/results/result_Adam_instance_2.txt
+  - ...
+  - output/results/result_Eve_instance_1.txt
+  - ...
+  - Tabla en pantalla con resultados resumidos
+
+================================================================================
+RESULTADOS POSIBLES DE UN INVARIANTE EN UNA INSTANCIA
+================================================================================
+
+PASS:
+  El invariante se cumple en la instancia.
+  Ejemplo: "inv_min_pages: pages > 0" en Book_1 con pages=224
+
+VIOLATED:
+  El invariante NO se cumple; hay al menos un objeto que lo viola.
+  Ejemplo: "inv_stock_non_negative: stock >= 0" pero Book_1.stock = -5
+  El archivo muestra qué objeto(s) lo viola(n).
+
+NOT EVALUATED:
+  B-OCL no pudo evaluarlo (error de parseo, operación no soportada, etc.)
+  O la instancia tiene valores omitidos (B-UML no los puede representar).
+  No cuenta como violación.
+
+NO OBJECTS:
+  No hay objetos de la clase de contexto en la instancia.
+  Ejemplo: invariante de Person, pero la instancia solo tiene objetos Book y Author.
+  No se evalúa, no cuenta como violación.

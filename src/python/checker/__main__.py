@@ -8,20 +8,22 @@ Uso:
                  un instance_<i>_<nombre del .ser>.py por instancia (por defecto, output/objectModels)
 
 Salida, en la carpeta results/ que está junto a objectModels/:
-    results/result_<nombre del .ser>_instance_<i>.txt       el resultado de cada invariante en la instancia
+    results/conformance_report.txt      el resumen y, por cada invariante con problemas, la instancia más chica que
+                                        sirve de ejemplo
 
-Cada ejecución reemplaza la anterior: borra los result_*.txt de results/. Al terminar muestra una tabla con cuántas
-instancias dieron cada resultado, por invariante.
+Cada ejecución reemplaza el informe anterior. Al terminar muestra en pantalla el resumen: cuántas instancias dieron cada
+resultado, por invariante.
 
 Resultados posibles de un invariante:
     PASS           se cumple
     VIOLATED       no se cumple; se indica qué objetos lo violan
-    NOT EVALUATED  B-OCL no pudo evaluarlo, así que no se sabe. No cuenta como violación
+    NOT EVALUATED  no se sabe: B-OCL no pudo evaluarlo, o a la instancia le faltan valores (# OMITTED) porque falló un
+                   getter o B-UML no los puede representar. No cuenta como violación
     NO OBJECTS     la instancia no tiene objetos de esa clase exacta, así que B-OCL no tiene nada que evaluar. No
                    cuenta los de las subclases: un invariante de Person no se evalúa en un objeto Man
 
 B-OCL no avisa cuando no soporta una operación: la ignora, y el resultado puede ser falso. El checker las detecta y lo
-advierte en cada archivo y al pie de la tabla.
+advierte al pie de la tabla.
 
 Ejemplo:
     PYTHONPATH=src/python python3 -m checker examples/genealogyId/output/objectModels

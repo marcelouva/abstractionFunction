@@ -72,7 +72,7 @@ class Bocl:
         """(resultado, expresión Python) para UN objeto de contexto: el mismo cálculo que evaluate, sin la
         conjunción sobre todos los objetos. Sirve para saber qué objeto viola el invariante.
 
-        La expresión se muestra en el archivo de resultados."""
+        La expresión se muestra en el informe: permite reconocer un resultado falso de B-OCL."""
         ev = self._Evaluator()
         ev.om, ev.context_name = om, context_name
         expression = [""]

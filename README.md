@@ -6,13 +6,14 @@
 - **Deserializador (`deserializer`).** Lee los objetos Java que BEAPI guardó en archivos `.ser`, usando la función
   de abstracción para saber qué getters llamar. Con ellos genera un texto legible y un modelo de objetos de BESSER por
   instancia.
-- **Checker (`checker`).** Evalúa con B-OCL los invariantes del modelo en cada una de esas instancias.
+- **Checker (`checker`).** Evalúa con B-OCL los invariantes del modelo en cada una de esas instancias y
+  escribe un informe con el resumen y un ejemplo de cada problema.
 
 Se usan en ese orden, porque cada uno necesita los archivos que genera el anterior:
 
 ```
 modelo.py ──> abstraction ──> modelo.abstraction.json ──┐
-                                                        ├──> deserializer ──> texto y modelos de objetos ──> checker ──> resultados
+                                                        ├──> deserializer ──> texto y modelos de objetos ──> checker ──> informe
 objetos .ser + clases .class ───────────────────────────┘
 ```
 
@@ -21,15 +22,17 @@ Contenido: [Requisitos](#1-requisitos) · [Configuración](#2-configuración) ·
 [Checker](#5-módulo-checker) · [Problemas frecuentes](#6-problemas-frecuentes) · [Tests](#7-tests) ·
 [Estructura del proyecto](#8-estructura-del-proyecto)
 
+Este documento explica cómo usar los módulos. Cómo funcionan por dentro está en [TECHNICAL_REPORT.md](TECHNICAL_REPORT.md).
+
 ## 1. Requisitos
 
 | Requisito | `abstraction` | `deserializer` | `checker` | Tests |
 |---|---|---|---|---|
 | Python 3 (probado con 3.12) | sí | sí | sí | sí |
 | BESSER, con su entorno virtual (probado con 9.0.0) | sí | sí | sí | todos menos los de `prompts` |
-| B-OCL (`bocl`, probado con 1.0.1) | no | no | sí | no |
+| B-OCL (`bocl`, probado con 1.0.1) | no | no | sí | solo los de `checker` |
 | JDK 8 o posterior (`java` y `javac`) | no | sí | no | solo los de `deserializer` |
-| [`anytree`](https://anytree.readthedocs.io) (probado con 2.13.0) | no | sí | sí | solo los de `deserializer` |
+| [`anytree`](https://anytree.readthedocs.io) (probado con 2.13.0) | no | sí | sí | los de `deserializer` y `checker` |
 | `pytest` | no | no | no | sí |
 | [`jmespath`](https://jmespath.org) | no | no | no | solo los de `abstraction` |
 
@@ -102,6 +105,14 @@ python -m abstraction examples/genealogyId/genealogyId.py -f -
 
 El módulo no mira el código Java, así que no comprueba que los getters existan.
 
+Cada caso de `examples/` ya trae el archivo generado, en `abstraction/from_abstract_function_generated/`. Es el que usan los
+ejemplos del deserializador. Para volver a generarlo:
+
+```bash
+python -m abstraction examples/genealogyId/genealogyId.py \
+    -f examples/genealogyId/abstraction/from_abstract_function_generated/genealogyId.abstraction.json
+```
+
 ### 3.2 Generarla con un LLM
 
 El prompt [abstraction_prompt.md](prompts/abstraction_prompt.md) le pide a un LLM que genere el mismo JSON. El modelo
@@ -163,14 +174,29 @@ python -m deserializer SER -a ABSTRACCION.json --model MODELO.py [-o CARPETA] [o
 `SER` es un archivo `.ser` o una carpeta con varios, y va sin opción. Una *instancia* es un objeto raíz del `.ser`
 con todo lo que se alcanza desde él.
 
-Ejemplo:
+**Ejemplo con una carpeta: `genealogyId`.** Lee todos los `.ser` de `serializedObjects/`. Los `.class` están en `bin/`, junto
+a esa carpeta, así que no hace falta `-cp`:
 
 ```bash
 python -m deserializer examples/genealogyId/serializedObjects \
-    -a examples/genealogyId/genealogyId.abstraction.json \
+    -a examples/genealogyId/abstraction/from_abstract_function_generated/genealogyId.abstraction.json \
     --model examples/genealogyId/genealogyId.py \
     -o examples/genealogyId/output
 ```
+
+**Ejemplo con un solo archivo: `library_with_ocl`.** Lee 4 instancias de `Library`. Los `.ser` y los `.class` de este caso están
+en la carpeta de los tests, así que se indica `-cp`:
+
+```bash
+python -m deserializer test/python/deserializer/models/library_with_ocl/Library_test.ser \
+    -a examples/library_with_ocl/abstraction/from_abstract_function_generated/library_with_ocl.abstraction.json \
+    --model examples/library_with_ocl/library_with_ocl.py \
+    -cp test/python/deserializer/models/library_with_ocl \
+    -o examples/library_with_ocl/output
+```
+
+En la misma carpeta están `Author_test.ser` y `Book_test.ser`. Hay que leerlos de a uno: si `SER` es una carpeta, solo se leen
+los archivos que se llaman como una clase del modelo, p. ej. `Library.ser`.
 
 Siempre escribe todas las instancias, en dos formatos:
 
@@ -183,8 +209,10 @@ output/
     └── ...
 ```
 
-Cada ejecución reemplaza la anterior: borra los `instance_*.py` de `objectModels/` y los `result_*.txt` de `results/`,
-que son los resultados del checker. Los demás archivos de la carpeta se conservan.
+El checker agrega después `results/`, con su [informe](#5-módulo-checker).
+
+Cada ejecución reemplaza la anterior: borra los `instance_*.py` de `objectModels/` y el informe del checker, en
+`results/`. Los demás archivos de la carpeta se conservan.
 
 ### Opciones
 
@@ -235,12 +263,16 @@ Adam_1 (id=0)
 ### Modelos de objetos de BESSER: `objectModels/`
 
 Cada archivo se llama `instance_<i>_<nombre del .ser>.py`, donde `<i>` es la posición de la instancia dentro de su
-`.ser`. Tiene solo los objetos: las clases y los invariantes están en `model.py`, que importa en la primera línea. Por
-eso los archivos deben quedar juntos.
+`.ser`. Empieza con el árbol de la instancia, en el docstring, y tiene solo los objetos: las clases y los invariantes están
+en `model.py`, que importa. Por eso los archivos deben quedar juntos.
 
 La instancia del primer ejemplo de texto, en `instance_3_Adam.py`:
 
 ```python
+"""
+Adam_1 (id=0)
+└── parents: Eve_1 (id=1)
+"""
 from model import *
 from besser.BUML.metamodel.object import ObjectModel
 import datetime
@@ -268,8 +300,9 @@ El enlace aparece como `children` y no como `parents` porque en BESSER se recorr
 otro y no al revés. El modelo de BESSER muestra igual los dos sentidos, y por ahora el deserializador no lo advierte. El
 texto sí muestra solo lo que tiene Java.
 
-Al final, `# ROOT` indica el objeto raíz de la instancia. Si B-UML no puede representar un valor, se omite y queda
-anotado con `# OMITTED`. El checker usa los dos datos.
+Al final, `# ROOT` indica el objeto raíz de la instancia. Si falta un dato, porque falló su getter o porque B-UML no puede
+representar el valor, queda anotado con `# OMITTED` y el motivo. El checker usa el árbol y `# OMITTED`
+([datos que faltan](#datos-que-faltan-en-una-instancia)).
 
 ## 5. Módulo `checker`
 
@@ -281,62 +314,77 @@ Java.
 python -m checker [CARPETA]
 ```
 
-`CARPETA` es la carpeta `objectModels`; por defecto, `output/objectModels`. Ejemplo, después de ejecutar el
-deserializador:
+`CARPETA` es la carpeta `objectModels`; por defecto, `output/objectModels`. Ejemplos, después de ejecutar los
+del deserializador:
 
 ```bash
 python -m checker examples/genealogyId/output/objectModels
+python -m checker examples/library_with_ocl/output/objectModels
 ```
 
-Escribe un archivo por instancia en `results/`, junto a `objectModels/`, y borra los resultados anteriores. El de
-`instance_3_Man.py` es `result_Man_instance_3.txt`. Este es su comienzo:
+Escribe un solo archivo, `results/conformance_report.txt`, junto a `objectModels/`, y reemplaza el anterior. Empieza con el
+[resumen](#resumen). Después detalla cada invariante violado o no evaluado: en cuántas instancias pasa y el nombre de una
+instancia de ejemplo, la que tiene menos objetos. Si está violado, indica qué objetos lo violan y dibuja la instancia:
 
 ```
-Instance: instance_3_Man
-Result:   VIOLATED
-Warning:  1 of 16 invariants use operations that B-OCL does not support (see each one)
-
-Objects:
-Adam_1 (id=0)
-└── parents: Adam_2 (id=0)
-
-Invariants:
-
-[1] Adam_inv_15_1: PASS
-    context Adam inv Adam_inv_15_1 : self.id=0
-
-[2] Eve_inv_16_1: NO OBJECTS
-    context Eve inv Eve_inv_16_1 : self.id=1
-
-[3] adam_has_no_parents: VIOLATED
-    context Adam inv adam_has_no_parents: self.parents->size()=0
-    Adam_1 violates it   (B-OCL evaluated: 1 == 0)
-    Adam_2 violates it   (B-OCL evaluated: 1 == 0)
+adam_has_no_parents: VIOLATED in 4175 of 6730 instances
+  context Adam inv adam_has_no_parents: self.parents->size()=0
+  Example:     instance_2_Adam
+  Violated by: Adam_1   (B-OCL evaluated: 1 == 0)
+  Violated by: Adam_2   (B-OCL evaluated: 1 == 0)
+    Adam_1 (id=0)
+    └── parents: Adam_2 (id=0)
 ```
 
-Los objetos se dibujan con el mismo formato que en `instances_objects.txt`. Puede cambiar el orden de las ramas de un mismo rol,
-porque BESSER no guarda el orden de los enlaces.
+Entre paréntesis está la expresión que evaluó B-OCL. Comparada con el árbol, permite reconocer violaciones falsas: `Adam_2` no
+tiene padres, pero B-OCL cuenta uno ([errores conocidos](#errores-conocidos-de-b-ocl)).
+
+La instancia de ejemplo está en `objectModels/instance_2_Adam.py`. Las demás no se listan.
 
 | Resultado | Significado |
 |---|---|
 | `PASS` | el invariante se cumple |
-| `VIOLATED` | no se cumple; se indica qué objetos lo violan |
-| `NOT EVALUATED` | B-OCL no pudo evaluarlo, así que no se sabe si se cumple. No cuenta como violación |
+| `VIOLATED` | no se cumple; en el ejemplo se indica qué objetos lo violan |
+| `NOT EVALUATED` | no se sabe si se cumple: B-OCL no pudo evaluarlo o [faltan datos en la instancia](#datos-que-faltan-en-una-instancia). No cuenta como violación |
 | `NO OBJECTS` | la instancia no tiene objetos de esa clase exacta, así que B-OCL no tiene nada que evaluar |
 
-El `Result` de la instancia es el peor de sus invariantes.
+En los totales, cada instancia cuenta según el peor de sus invariantes.
+
+### Datos que faltan en una instancia
+
+El deserializador no siempre puede leer todos los datos de un objeto. Cuando falta uno, lo anota en el archivo de la instancia
+con `# OMITTED`. Hay dos motivos:
+
+- **falló el getter:** no existe en la clase Java, porque la función de abstracción tiene un nombre equivocado, o lanzó una excepción;
+- **B-UML no puede representar el valor**, p. ej. una fecha de año menor que 1.
+
+Si una instancia tiene algún `# OMITTED`, el checker no evalúa ninguno de sus invariantes: todos dan `NOT EVALUATED`. Evaluarla
+igual podría dar un resultado falso. Por ejemplo, si no se pudieron leer los libros de una biblioteca, parecería que no tiene
+ninguno, y `library_has_books` daría `VIOLATED`.
+
+El informe indica qué dato falta y por qué:
+
+```
+library_has_books: NOT EVALUATED in 4 of 4 instances
+  context Library inv library_has_books: self.books->size() > 0
+  Example:     instance_1_Library_test
+  The instance has missing values (the getter failed or B-UML cannot represent them):
+  Library_1.books: getter failed: no existe el getter Library.getMissing()
+```
+
+Si falló un getter, hay que corregir su nombre en la función de abstracción, o el método en el código Java, y volver a ejecutar el
+deserializador y el checker.
+
+Un valor `null` no es un dato que falta: el getter funcionó y el objeto no tiene valor. La instancia se evalúa normalmente.
 
 ### Operaciones que B-OCL no soporta
 
 B-OCL no avisa cuando no soporta una operación: la ignora. A veces eso termina en `NOT EVALUATED`, pero otras da un `PASS`
-o un `VIOLATED` falso. El checker analiza cada invariante y lo advierte en el archivo:
+o un `VIOLATED` falso. El checker analiza cada invariante, lo marca con `*` en la tabla y lo advierte al pie:
 
 ```
-[11] one_adam: NOT EVALUATED
-    context Adam inv one_adam: Adam::allInstances()->size() = 1
-    Error while evaluating the constraint (B-OCL):
-    SyntaxError: B-OCL generated an invalid Python expression
-    Warning: B-OCL does not support: allInstances()->size().
+* B-OCL does not support these operations, so PASS and VIOLATED may be wrong:
+  one_adam: allInstances()->size()
 ```
 
 Con B-OCL 1.0.1, detecta:
@@ -363,12 +411,18 @@ el checker no advierte:
 - **Asociaciones de una clase consigo misma:** al navegar un rol, el objeto puede aparecer entre sus propios enlazados. En
   el ejemplo de arriba, `Adam_2` no tiene padres, pero B-OCL cuenta uno.
 
-Están descriptos, con un ejemplo para reproducirlos, en la sección 7 de [memoria.txt](memoria.txt).
+Estos tests, que hoy fallan, los reproducen: el primero, la herencia, y el segundo, las asociaciones.
 
-### Resumen en pantalla
+```bash
+python -m pytest test/python/checker -k test_marriage_is_symmetric -vv
+python -m pytest test/python/checker -k test_adam_has_no_parents -vv
+```
+
+### Resumen
 
 Al terminar, muestra una tabla con cuántas instancias dieron cada resultado, por invariante, y qué operaciones no soporta
-B-OCL. Evaluar las 6730 instancias de `genealogyId` tarda entre 10 y 25 segundos, según la computadora.
+B-OCL. En pantalla se ve lo mismo que en la sección `SUMMARY` del informe. Evaluar las 6730 instancias de
+`genealogyId` tarda entre 10 y 25 segundos, según la computadora.
 
 El checker ejecuta los `.py` de la carpeta: usarlo solo con archivos generados por el deserializador.
 
@@ -379,12 +433,14 @@ El checker ejecuta los `.py` de la carpeta: usarlo solo con archivos generados p
 | `No module named abstraction`, `deserializer` o `checker` | ejecutar desde la raíz del proyecto, con `PYTHONPATH=src/python` |
 | `No module named 'anytree'` | instalarla en el entorno virtual: `pip install anytree` |
 | `falta model.py` o `no existe la carpeta` en el checker | ejecutar antes el deserializador e indicar su carpeta `objectModels` |
+| `no tiene el árbol de objetos` en el checker | las instancias son de una versión anterior: volver a ejecutar el deserializador |
+| `ningún .ser corresponde a una clase` | en una carpeta, cada `.ser` debe llamarse como su clase (`Library.ser`); si no, indicar un solo archivo |
 | `no se encuentra BESSER` | activar el entorno virtual de BESSER y definir `BESSER_HOME` |
 | `no se encuentra java` o `javac` | instalar un JDK o usar `--java-home` |
 | `no existe .../bin` | indicar con `-cp` la carpeta de los `.class` |
 | `the following arguments are required: ser` | indicar el `.ser` sin opción, no con `-o` |
 | `no se puede preparar la carpeta de salida` | `-o` debe ser una carpeta, no un archivo, y tener permiso de escritura |
-| `valores no se pueden representar en B-UML` | se omiten del modelo de objetos, p. ej. una fecha de año menor que 1 |
+| `valores se omitieron` en el deserializador, o `The instance has missing values` en el informe | falta un dato: ver [datos que faltan](#datos-que-faltan-en-una-instancia) |
 
 ## 7. Tests
 
@@ -399,6 +455,7 @@ De una sola carpeta o archivo:
 ```bash
 python -m pytest test/python/abstraction -v
 python -m pytest test/python/deserializer -v
+python -m pytest test/python/checker -v
 python -m pytest test/python/prompts -v
 python -m pytest test/python/abstraction/test_genealogyId.py -v
 ```
@@ -422,7 +479,9 @@ python -m pytest test/python/deserializer -k library_with_ocl -v
 | `genealogyId` | 20 | pasan todos |
 | `library_with_ocl` | 12 | 4 pasan y 8 son fallos esperados (`xfailed`) |
 
-Hay un archivo por `.ser` y un test por instancia, con el patrón AAA (Arrange, Act, Assert). El docstring de cada test
+Además, `test_failed_getter.py` tiene 2 tests, que pasan: comprueban que un getter que falla quede anotado con `# OMITTED`.
+
+En los dos casos hay un archivo por `.ser` y un test por instancia, con el patrón AAA (Arrange, Act, Assert). El docstring de cada test
 dibuja los objetos que se serializaron.
 
 **Fallos esperados.** El código Java de `library_with_ocl` no actualiza los dos extremos de una asociación, y el modelo de
@@ -432,6 +491,35 @@ motivo de cada fallo esperado. Si alguno llega a pasar, pytest da error: hay que
 
 **Agregar un caso.** Crear la carpeta `test/python/deserializer/models/<caso>/` con `<caso>.py` (el modelo), un solo `.json`
 (la función de abstracción), los `.class` y los `.ser`.
+
+### Tests de `checker`
+
+Siguen el patrón AAA. Usan 5 instancias de `genealogyId`, salvo los de `test_checker_failed_getter.py`, que usan una biblioteca
+a la que le faltan los libros:
+
+| Archivos | Qué comprueban | Tests | Resultado |
+|---|---|---|---|
+| `test_checker_genealogyID_<clase>.py` | el resultado de cada invariante, con un archivo por clase de contexto | 16 | 2 pasan y 14 fallan |
+| `test_checker_report_genealogyID.py` | el informe de cada instancia por separado y el de las cinco juntas | 9 | pasan todos |
+| `test_checker_report.py` | el texto de los problemas que detalla el informe de cada instancia, y cómo se elige el ejemplo | 7 | pasan todos |
+| `test_checker_failed_getter.py` | que no se evalúe una instancia si falló un getter, y que el informe lo explique | 2 | pasan todos |
+
+Para ejecutar solo los del informe:
+
+```bash
+python -m pytest test/python/checker -k "report or screen" -v
+```
+
+Los de `genealogyId` comprueban que el informe muestre el resultado de cada invariante, el nombre de la instancia de ejemplo,
+sus objetos y cuáles lo violan. Esperan lo que da B-OCL, aunque se equivoque: revisan el informe, no la evaluación. Si cambia el
+formato, se ajustan las funciones que lo leen, en `checker_support.py`.
+
+**Los 14 fallos de los primeros 16 son los esperados.** Esos tests comparan con el resultado correcto según OCL, no con el que
+da B-OCL, y B-OCL se equivoca o no evalúa esos invariantes ([errores conocidos](#errores-conocidos-de-b-ocl)). Por eso
+también falla `python -m pytest test/python`. Con `-vv`, pytest muestra el resultado obtenido y el esperado en cada instancia.
+
+Las instancias están en `test/python/checker/models/<caso>/`, junto a su `model.py`, y cada una empieza con el árbol de
+sus objetos. Son copias de las que escribió el deserializador.
 
 ### Tests de `prompts`
 
@@ -445,6 +533,7 @@ test/python/       tests, con una carpeta por módulo y otra para prompts/
 examples/          casos de ejemplo
 docs/              informe de deserializer y checker, y registro de interacciones
 prompts/           prompt para generar la función de abstracción con un LLM y script que lo completa
+TECHNICAL_REPORT.md  reporte técnico de los tres módulos, para desarrolladores
 ```
 
 ### Código y tests
@@ -453,12 +542,12 @@ prompts/           prompt para generar la función de abstracción con un LLM y 
 |---|---|---|
 | `abstraction` | `src/python/abstraction/` | `test/python/abstraction/`; los modelos que usan están en `models/` |
 | `deserializer` | `src/python/deserializer/` | `test/python/deserializer/`; en `models/<caso>/` están los archivos de cada caso, en `deserializer_support.py`, las funciones comunes, y en `library_objects.py`, los datos esperados de `library_with_ocl` |
-| `checker` | `src/python/checker/` | por ahora no tiene |
+| `checker` | `src/python/checker/` | `test/python/checker/`; en `models/<caso>/` están el modelo y las instancias, y en `checker_support.py`, las funciones comunes |
 
 El script `prompts/build_prompt.py` tiene sus tests en `test/python/prompts/`.
 
 En los tres módulos, `__main__.py` es el punto de entrada. En `deserializer`, `SerDump.java` es el programa que lee
-los `.ser` en la JVM. El funcionamiento interno de `deserializer` y `checker` está en [docs/informe.txt](docs/informe.txt).
+los `.ser` en la JVM. Qué hace cada función de los tres módulos está en [TECHNICAL_REPORT.md](TECHNICAL_REPORT.md).
 
 ### Ejemplos
 
@@ -489,8 +578,6 @@ Tiene además:
 examples/genealogyId/
 ├── serializedObjects/                     los .ser que escribió BEAPI, uno por clase
 ├── bin/                                   los .class compilados
-├── conformance_reference/                 resultados de los invariantes con la herencia y los roles corregidos; ya no coinciden con los del checker
-├── genealogyId.abstraction.json           función de abstracción que usan los comandos de este README
 ├── abstraction_genealogyId_LLM_*.json     funciones de abstracción generadas con distintos LLM
 ├── output/                                lo que generan el deserializador y el checker; no está en git
 └── genealogyId.json                       el modelo en el formato JSON del editor; no lo usa ningún módulo

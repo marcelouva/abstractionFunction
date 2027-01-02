@@ -9,8 +9,7 @@ from deserializer.errors import SerDumpError
 from .bocl import Bocl
 from .conformance import InstanceChecker
 from .model_loader import ModelLoader
-from .result_writer import ResultWriter
-from .summary import Summary
+from .report import Report
 
 DESCRIPTION = "Evalúa con B-OCL los invariantes OCL en cada instancia que escribió deserializer."
 DEFAULT_MODELS = os.path.join("output", "objectModels")
@@ -22,8 +21,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     stderr y devuelve 1; si todo sale bien devuelve 0, haya o no invariantes violados."""
     parser = argparse.ArgumentParser(description=DESCRIPTION)
     parser.add_argument("models", metavar="CARPETA", nargs="?", default=DEFAULT_MODELS,
-                        help=f"la carpeta objectModels que escribió deserializer (por defecto {DEFAULT_MODELS}); los "
-                             f"resultados van a {RESULTS_FOLDER}/, junto a ella")
+                        help=f"la carpeta objectModels que escribió deserializer (por defecto {DEFAULT_MODELS}); el "
+                             f"informe va a {RESULTS_FOLDER}/, junto a ella")
     try:
         run(parser.parse_args(argv).models)
         return 0
@@ -33,19 +32,16 @@ def main(argv: Optional[List[str]] = None) -> int:
 
 
 def run(models_folder: str):
-    """Evalúa las instancias de a una: la levanta, la evalúa y escribe su resultado. Al final muestra la tabla.
+    """Evalúa las instancias de a una, escribe el informe y muestra el resumen.
 
-    Los resultados anteriores se borran al crear ResultWriter, cuando ya se cargaron B-OCL y model.py: si algo de
-    eso falla, no se pierden."""
+    El informe se escribe al final: si algo falla antes, el de la ejecución anterior no se pierde."""
     loader = ModelLoader(models_folder)
     checker = InstanceChecker(Bocl(), loader.domain)
-    writer = ResultWriter(os.path.join(os.path.dirname(os.path.normpath(models_folder)), RESULTS_FOLDER))
-    summary = Summary(checker.invariants, checker.unsupported)
+    report = Report(models_folder, checker.invariants, checker.unsupported)
     print(f"evaluando {len(loader.files)} instancias de {models_folder} ...", file=sys.stderr)
     for file in loader.files:
         instance = loader.load(file)
-        outcomes = checker.check(instance)
-        writer.write(instance, outcomes)
-        summary.add(outcomes)
-    print("\n".join(summary.lines()))
-    print(f"resultados -> {writer.folder}", file=sys.stderr)
+        report.add(instance, checker.check(instance))
+    path = report.write(os.path.join(os.path.dirname(os.path.normpath(models_folder)), RESULTS_FOLDER))
+    print("\n".join(report.summary.lines()))
+    print(f"informe -> {path}", file=sys.stderr)

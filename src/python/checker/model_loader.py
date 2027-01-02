@@ -9,7 +9,7 @@ from typing import Any, List
 
 from deserializer.besser_path import make_besser_importable
 from deserializer.errors import SerDumpError
-from deserializer.object_model_writer import MODEL_FILE, OMITTED_MARK, ROOT_MARK
+from deserializer.object_model_writer import MODEL_FILE, OMITTED_MARK
 
 INSTANCE_FILE = re.compile(r"instance_(?P<index>\d+)_(?P<ser>.+)\.py")
 
@@ -25,11 +25,15 @@ class InstanceFile:
 @dataclass(frozen=True)
 class Instance:
     """Una instancia lista para evaluar."""
-    ser: str
-    index: int
+    name: str                       # el de su archivo: instance_3_Man
     object_model: Any               # ObjectModel de BESSER
-    root: str                       # nombre del objeto raíz
-    omitted: List[str]              # valores que B-UML no puede representar: 'Booking_1.check_in: java.time.LocalDate'
+    tree: List[str]                 # sus objetos, como los dibujó deserializer en instances_objects.txt
+    omitted: List[str]              # valores que faltan, con el motivo: 'Booking_1.check_in: java.time.LocalDate'
+
+    @property
+    def size(self) -> int:
+        """Cuántos objetos tiene."""
+        return len(self.object_model.objects)
 
 
 class ModelLoader:
@@ -43,17 +47,21 @@ class ModelLoader:
         self.domain = self._load_domain()
 
     def load(self, file: InstanceFile) -> Instance:
-        """Ejecuta el archivo de una instancia. Su primera línea, 'from model import *', usa el model.py ya cargado."""
+        """Ejecuta el archivo de una instancia: su 'from model import *' usa el model.py ya cargado.
+
+        El árbol de objetos es el docstring del archivo."""
         try:
-            object_model = runpy.run_path(file.path)["object_model"]
+            variables = runpy.run_path(file.path)
+            object_model = variables["object_model"]
             with open(file.path, encoding="utf-8") as f:
                 lines = f.read().splitlines()
         except Exception as e:
             raise SerDumpError(f"no se puede cargar la instancia {file.path}: {type(e).__name__}: {e}")
-        roots = marked_values(lines, ROOT_MARK)
-        if len(roots) != 1:
-            raise SerDumpError(f"{file.path} no indica el objeto raíz ({ROOT_MARK}): vuelva a ejecutar deserializer")
-        return Instance(file.ser, file.index, object_model, roots[0], marked_values(lines, OMITTED_MARK))
+        if not variables["__doc__"]:
+            raise SerDumpError(f"{file.path} no tiene el árbol de objetos: vuelva a ejecutar deserializer")
+        name = os.path.splitext(os.path.basename(file.path))[0]
+        tree = variables["__doc__"].strip("\n").split("\n")
+        return Instance(name, object_model, tree, marked_values(lines, OMITTED_MARK))
 
     def _load_domain(self):
         """El DomainModel de model.py. Deja la carpeta en sys.path, para que las instancias puedan importarlo."""
@@ -69,7 +77,7 @@ class ModelLoader:
 
 
 def marked_values(lines: List[str], mark: str) -> List[str]:
-    """Lo que sigue a la marca en los comentarios que agregó deserializer: '# ROOT Man_1' -> 'Man_1'."""
+    """Lo que sigue a la marca en los comentarios que agregó deserializer: '# OMITTED x' -> 'x'."""
     return [line[len(mark):].strip() for line in lines if line.startswith(mark + " ")]
 
 

@@ -23,15 +23,17 @@ Uso:
 Salida, siempre con todas las instancias:
     output/instances_objects.txt                            cada instancia, dibujada como un árbol
     output/objectModels/model.py                            el modelo de clases con sus invariantes
-    output/objectModels/instance_<i>_<nombre del .ser>.py   un modelo de objetos de BESSER por instancia, que
+    output/objectModels/instance_<i>_<nombre del .ser>.py   un modelo de objetos de BESSER por instancia, con
+                                                            su árbol en el docstring, que
                                                             importa model.py; <i> es su posición en el .ser
 
-Cada ejecución reemplaza la anterior: borra los instance_*.py de objectModels/ y los result_*.txt de results/ (los
-resultados del checker). No borra ningún otro archivo.
+Cada ejecución reemplaza la anterior: borra los instance_*.py de objectModels/ y el informe del checker, en
+results/. No borra ningún otro archivo.
 
 Ejemplo:
     PYTHONPATH=src/python python3 -m deserializer examples/genealogyId/serializedObjects \\
-        -a examples/genealogyId/genealogyId.abstraction.json --model examples/genealogyId/genealogyId.py \\
+        -a examples/genealogyId/abstraction/from_abstract_function_generated/genealogyId.abstraction.json \\
+        --model examples/genealogyId/genealogyId.py \\
         -o examples/genealogyId/output
 
 Notación de la salida, un árbol por instancia (un objeto raíz del .ser):

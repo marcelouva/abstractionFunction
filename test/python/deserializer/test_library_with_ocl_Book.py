@@ -1,11 +1,5 @@
 """Deserializa models/library_with_ocl/Book_test.ser y comprueba sus 4 instancias, con un test por instancia.
-
-El docstring de cada test dibuja los objetos que se serializaron. (ciclo) indica que el objeto está más arriba en la misma
-rama, y (ya mostrado), que está dibujado en otra.
-
-Los enlaces esperados son los que tiene Java. El código Java no actualiza los dos extremos de una asociación, y el modelo
-de BESSER siempre muestra los dos: por eso se espera que fallen los tests marcados con one_sided_links, cuyo docstring
-indica qué enlaces faltan en Java."""
+"""
 from deserializer_support import attributes_of, classes_of, deserialize, links_of, one_sided_links, types_of
 from library_objects import (
     AUTHOR_TYPES, BOOK_TYPES, BORGES, CENTRAL, CORTAZAR, FICCIONES, LIBRARY_TYPES, POPULAR, RAYUELA)
